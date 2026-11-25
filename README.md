@@ -1,0 +1,73 @@
+# Big Mammy's Family Game Night
+
+Browser games for Big Mammy's grandchildren: link in, sign in, play, and talk by voice.
+No installs, no ads, no tracking, and you need the family code to get in.
+
+> **Status:** Phase 1, milestone 1 (project skeleton). The page loads and checks that it
+> can reach the game server. Accounts, lobby and voice come in the next milestones.
+
+## What's in this folder
+
+| Folder    | What it is                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `client/` | The website (React + Vite). What the family sees in their browser.                                  |
+| `server/` | The game server (Node + Colyseus). Decides everything: who's in, whose turn, who holds which cards. |
+| `shared/` | Code both sides use: types, constants, and (later) the game rules themselves.                       |
+| `docs/`   | Decisions log, free-tier limits and the group rules for the Family guide.                           |
+
+## Run it on your laptop
+
+You need **Node.js 22 or newer** (`node -v` to check).
+
+1. Install everything (only needed once, or after pulling new changes):
+
+   ```powershell
+   npm install
+   ```
+
+2. Create your settings file. Copy `.env.example` to `.env` and fill in `FAMILY_CODE`.
+   `.env` is ignored by git, so it never ends up on GitHub.
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. Start the website and server together:
+
+   ```powershell
+   npm run dev
+   ```
+
+4. Open <http://localhost:5173>. You should see "Game room is awake and ready."
+
+**Testing on your phone:** connect the phone to the same Wi-Fi as the laptop, find the
+laptop's IP address (`ipconfig`, look for "IPv4 Address"), and open
+`http://<that-ip>:5173` on the phone. Windows Firewall may ask to allow Node: allow it
+on **private** networks only. (The microphone needs HTTPS on phones, so voice testing on
+phones will use the deployed site; we'll cover this in milestone 4.)
+
+## Useful commands
+
+| Command             | What it does                                          |
+| ------------------- | ----------------------------------------------------- |
+| `npm run dev`       | Start everything with live reload                     |
+| `npm test`          | Run all unit tests                                    |
+| `npm run lint`      | Look for likely bugs                                  |
+| `npm run typecheck` | Check TypeScript types                                |
+| `npm run format`    | Auto-format all code                                  |
+| `npm run check`     | Everything CI checks (formatting, lint, types, tests) |
+| `npm run build`     | Production build of all packages                      |
+
+## Troubleshooting
+
+- **"Server settings are invalid: FAMILY_CODE is missing"**: you have no `.env` file,
+  or it has no `FAMILY_CODE=` line. See step 2.
+- **"Can't reach the game room"** locally: is the server running? Look for
+  "Game server ready" in the terminal. Port 2567 might be in use by another program.
+- **`npm install` fails**: delete `node_modules` and `package-lock.json`, and run it again.
+- **Port 5173 already in use**: another `npm run dev` is still running. Close that terminal.
+
+## Deploying
+
+Written up in milestone 7 (Render + Cloudflare Pages + Neon + LiveKit Cloud). See
+[`docs/decisions.md`](docs/decisions.md) for the free-tier limits we accepted.

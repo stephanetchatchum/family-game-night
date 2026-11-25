@@ -1,0 +1,157 @@
+/* Phone portrait: scene on top, panel below. Laptop/landscape: side by side. */
+.landing {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.landing-scene {
+  height: 34dvh;
+  min-height: 180px;
+  flex: none;
+}
+.landing-panel {
+  flex: 1;
+  margin-top: -24px; /* panel overlaps the scene slightly */
+  position: relative;
+  background: var(--night);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  overflow: hidden;
+}
+.landing-panel-body {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 20px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+.greeting {
+  margin: 0;
+  color: var(--sun);
+  font-weight: 800;
+}
+.landing-title {
+  margin: 0;
+  font-size: clamp(2rem, 9vw, 2.8rem);
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.logo {
+  max-width: 100%;
+  height: auto;
+}
+.landing-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+.field-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--cream-muted);
+}
+.code-input {
+  font: inherit;
+  font-size: 1.15rem; /* 16px+ stops iPhone Safari zooming in on focus */
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: center;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 3px solid rgba(253, 241, 220, 0.35);
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.25);
+}
+.code-input::placeholder {
+  letter-spacing: 0;
+  font-weight: 600;
+  color: rgba(253, 241, 220, 0.45);
+}
+.code-input:focus {
+  border-color: var(--sun);
+  outline: none;
+}
+.landing-secondary {
+  margin: 0;
+  color: var(--cream-muted);
+}
+.status-pill {
+  margin: 4px auto 0;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(253, 241, 220, 0.07);
+  color: var(--cream-muted);
+}
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cream-muted);
+  flex: none;
+}
+.status-online .status-dot {
+  background: var(--leaf);
+}
+.status-waking .status-dot {
+  background: var(--sun);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+.status-offline .status-dot {
+  background: var(--danger);
+}
+@keyframes status-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (min-width: 820px), (orientation: landscape) and (min-width: 600px) {
+  .landing {
+    flex-direction: row;
+  }
+  .landing-scene {
+    height: auto;
+    flex: 1.3;
+  }
+  .landing-panel {
+    margin-top: 0;
+    flex: 1;
+    max-width: 520px;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .landing-panel .ndop-strip {
+    position: absolute;
+    top: 0;
+  }
+  .landing {
+    height: 100dvh;
+  }
+  .landing-panel {
+    overflow-y: auto; /* short landscape phones: let the form scroll */
+    justify-content: safe center;
+  }
+}
+
+/* Short screens (phones in landscape): smaller title so the form fits. */
+@media (max-height: 560px) {
+  .landing-title {
+    font-size: 1.8rem;
+  }
+  .landing-panel-body {
+    gap: 10px;
+    padding-top: 18px;
+  }
+}

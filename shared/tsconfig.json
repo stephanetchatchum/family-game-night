@@ -1,0 +1,10 @@
+{
+  // Used by the editor and `npm run typecheck` (includes tests).
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

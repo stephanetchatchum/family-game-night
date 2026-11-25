@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Secrets — NEVER commit these. Only .env.example (with placeholders) is committed.
+.env
+.env.*
+!.env.example
+
+# Local databases (PGlite data folder used in development)
+server/.data/
+
+# Test / coverage output
+coverage/
+
+# Editors and OS clutter
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
