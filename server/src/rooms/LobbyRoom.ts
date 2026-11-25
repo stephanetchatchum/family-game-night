@@ -1,31 +1,50 @@
 /**
- * The family lobby: a live room where everyone online shows up.
- *
- * MILESTONE 1 STUB. It only proves the realtime connection works end to end:
- * players appear and disappear, and a dropped phone gets its seat back.
- * Milestone 2 adds the family code + login check (onAuth), milestone 3 adds
- * host controls, ready toggles and the game picker.
+ * The family lobby: the live fire circle where everyone online gathers.
  *
  * How Colyseus works, in one paragraph: the server owns `this.state`. Whenever we
  * change it, Colyseus sends only the CHANGES to every connected browser, which
  * keeps data use low. Browsers can never write to the state directly; they can
  * only send messages that the server checks first. That is what
  * "server-authoritative" means.
+ *
+ * Players are keyed by their account id, not by connection. So if a phone drops
+ * and comes back (or the cousin reloads the page), they get the SAME seat back,
+ * ready state and all. Opening the lobby in a second tab moves you there and
+ * closes the first one.
  */
-import { Room, type Client } from '@colyseus/core';
+import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import { schema, t, type SchemaType } from '@colyseus/schema';
+import { z } from 'zod';
 import {
+  DEFAULT_GAME_ID,
+  EMOTES,
+  KICK_COOLDOWN_MINUTES,
+  LOBBY_CLOSE,
+  LOBBY_GAMES,
   LOBBY_MAX_PLAYERS,
+  LOBBY_RECEIVE,
+  LOBBY_SEND,
   RECONNECT_GRACE_SECONDS,
-  cleanNickname,
-  validateNickname,
+  canManageLobby,
+  canModerate,
+  pickNextHost,
+  type PublicUser,
 } from '@fgn/shared';
+import { userForToken } from '../accounts/sessions.js';
+import { toPublic } from '../accounts/users.js';
+import type { Db } from '../db/db.js';
 
 export const LobbyPlayer = schema(
   {
+    userId: t.number(),
     nickname: t.string(),
-    /** False while the player's connection is dropped and we are holding their seat. */
+    /** CharacterAppearance as JSON (the browser parses and re-checks it). */
+    appearance: t.string(),
+    isAdmin: t.boolean(),
+    ready: t.boolean().default(false),
     connected: t.boolean().default(true),
+    mutedByHost: t.boolean().default(false),
+    joinedAt: t.number(),
   },
   'LobbyPlayer',
 );
@@ -33,43 +52,207 @@ export type LobbyPlayer = SchemaType<typeof LobbyPlayer>;
 
 export const LobbyState = schema(
   {
-    /** Keyed by Colyseus sessionId (stable across reconnects). */
+    /** Keyed by String(userId). */
     players: t.map(LobbyPlayer),
+    /** 0 = no host (nobody connected). */
+    hostUserId: t.number().default(0),
+    selectedGame: t.string().default(DEFAULT_GAME_ID),
   },
   'LobbyState',
 );
 export type LobbyState = SchemaType<typeof LobbyState>;
 
-interface JoinOptions {
-  nickname?: unknown;
-}
+/** Database access for the lobby, set once at startup (see index.ts). */
+export const lobbyServices: { db: Db | null } = { db: null };
 
-export class LobbyRoom extends Room<{ state: LobbyState }> {
-  override maxClients = LOBBY_MAX_PLAYERS;
+/**
+ * Kicked cousins can't rejoin until this time (userId -> ms timestamp).
+ * Kept outside the room so it survives the room closing when everyone leaves.
+ */
+const kickedUntil = new Map<number, number>();
+
+const userIdBody = z.object({ userId: z.number().int().positive() });
+const readyBody = z.object({ ready: z.boolean() });
+const gameBody = z.object({ gameId: z.string().max(40) });
+const muteBody = z.object({ userId: z.number().int().positive(), muted: z.boolean() });
+const emoteBody = z.object({ kind: z.enum(EMOTES) });
+
+/** A connected browser. `auth` is what onAuth returned: the signed-in cousin. */
+type LobbyClient = Client<{ auth: PublicUser }>;
+
+export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> {
+  // A little above the real limit (checked in onAuth) so a cousin replacing their
+  // own old connection is never refused, and nobody spills into a second lobby.
+  override maxClients = LOBBY_MAX_PLAYERS + 5;
   override state = new LobbyState();
 
-  override onJoin(client: Client, options?: JoinOptions): void {
-    // Temporary: nickname comes from the join options. In milestone 2 it comes from
-    // the verified login token instead, so nobody can pretend to be someone else.
-    const raw = typeof options?.nickname === 'string' ? options.nickname : '';
-    const nickname = validateNickname(raw).ok ? cleanNickname(raw) : 'Cousin';
-    this.state.players.set(client.sessionId, new LobbyPlayer({ nickname, connected: true }));
+  /** Which connection currently "owns" each player (userId -> sessionId). */
+  private sessionOf = new Map<number, string>();
+  private lastEmoteAt = new Map<number, number>();
+
+  override onCreate(): void {
+    this.onMessage(LOBBY_SEND.ready, readyBody, (client, { ready }) => {
+      const player = this.playerFor(client);
+      if (player) player.ready = ready;
+    });
+
+    this.onMessage(LOBBY_SEND.selectGame, gameBody, (client, { gameId }) => {
+      const actor = this.playerFor(client);
+      const game = LOBBY_GAMES.find((g) => g.id === gameId);
+      if (!actor || !game?.available || !canManageLobby(actor, this.hostId())) return;
+      this.state.selectedGame = gameId;
+    });
+
+    this.onMessage(LOBBY_SEND.kick, userIdBody, (client, { userId }) => {
+      const actor = this.playerFor(client);
+      const target = this.state.players.get(String(userId));
+      if (!actor || !target || !canModerate(actor, target, this.hostId())) return;
+      kickedUntil.set(userId, Date.now() + KICK_COOLDOWN_MINUTES * 60_000);
+      const targetClient = this.clientOf(userId);
+      // Remove the player now, so a held (dropped) seat can't come back either.
+      this.removePlayer(userId);
+      if (targetClient) {
+        targetClient.send(LOBBY_RECEIVE.kicked, { by: actor.nickname });
+        targetClient.leave(LOBBY_CLOSE.kicked);
+      }
+    });
+
+    this.onMessage(LOBBY_SEND.mute, muteBody, (client, { userId, muted }) => {
+      const actor = this.playerFor(client);
+      const target = this.state.players.get(String(userId));
+      if (!actor || !target || !canModerate(actor, target, this.hostId())) return;
+      target.mutedByHost = muted;
+    });
+
+    this.onMessage(LOBBY_SEND.makeHost, userIdBody, (client, { userId }) => {
+      const actor = this.playerFor(client);
+      const target = this.state.players.get(String(userId));
+      if (!actor || !target?.connected || !canManageLobby(actor, this.hostId())) return;
+      this.state.hostUserId = userId;
+      this.broadcast(LOBBY_RECEIVE.notice, { text: `${target.nickname} is now the host` });
+    });
+
+    // Waves and celebrations: just for fun. At most one per second per cousin.
+    this.onMessage(LOBBY_SEND.emote, emoteBody, (client, { kind }) => {
+      const player = this.playerFor(client);
+      if (!player) return;
+      const now = Date.now();
+      if (now - (this.lastEmoteAt.get(player.userId) ?? 0) < 1000) return;
+      this.lastEmoteAt.set(player.userId, now);
+      this.broadcast(LOBBY_RECEIVE.emote, { userId: player.userId, kind });
+    });
+  }
+
+  /** Runs before onJoin: who is this, and may they come in? */
+  override async onAuth(_client: Client, _options: unknown, context: AuthContext) {
+    const db = lobbyServices.db;
+    if (!db) throw new ServerError(500, 'The lobby is not ready yet. Try again.');
+    const user = context.token ? await userForToken(db, context.token) : null;
+    if (!user) throw new ServerError(401, 'Please sign in again.');
+
+    const until = kickedUntil.get(user.id) ?? 0;
+    if (until > Date.now()) {
+      const minutes = Math.ceil((until - Date.now()) / 60_000);
+      throw new ServerError(
+        403,
+        `You were asked to leave the lobby. You can come back in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      );
+    }
+
+    const alreadyHere = this.state.players.has(String(user.id));
+    if (!alreadyHere && this.state.players.size >= LOBBY_MAX_PLAYERS) {
+      throw new ServerError(403, `The fire circle is full (${LOBBY_MAX_PLAYERS} cousins).`);
+    }
+    return toPublic(user); // becomes client.auth
+  }
+
+  override onJoin(client: LobbyClient): void {
+    const user = client.auth;
+    if (!user) return client.leave(); // can't happen: onAuth always sets it
+    const key = String(user.id);
+    const existing = this.state.players.get(key);
+
+    if (existing) {
+      // Same cousin again (reload, second tab, new phone): take over their seat.
+      const oldClient = this.clientOf(user.id);
+      if (oldClient && oldClient.sessionId !== client.sessionId) {
+        oldClient.leave(LOBBY_CLOSE.replaced);
+      }
+      existing.connected = true;
+      existing.nickname = user.nickname;
+      existing.appearance = JSON.stringify(user.appearance); // may have just been edited
+    } else {
+      this.state.players.set(
+        key,
+        new LobbyPlayer({
+          userId: user.id,
+          nickname: user.nickname,
+          appearance: JSON.stringify(user.appearance),
+          isAdmin: user.isAdmin,
+          ready: false,
+          connected: true,
+          mutedByHost: false,
+          joinedAt: Date.now(),
+        }),
+      );
+    }
+    this.sessionOf.set(user.id, client.sessionId);
+    if (!this.hostId()) this.state.hostUserId = user.id; // first one in hosts
   }
 
   /** Connection lost (bad network, tab asleep, phone call): hold the seat for a while. */
-  override async onDrop(client: Client): Promise<void> {
-    const player = this.state.players.get(client.sessionId);
+  override async onDrop(client: LobbyClient): Promise<void> {
+    if (!this.ownsSeat(client)) return;
+    const player = this.state.players.get(String(client.auth!.id));
     if (player) player.connected = false;
     await this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
   }
 
-  override onReconnect(client: Client): void {
-    const player = this.state.players.get(client.sessionId);
+  override onReconnect(client: LobbyClient): void {
+    if (!this.ownsSeat(client)) return;
+    const player = this.state.players.get(String(client.auth!.id));
     if (player) player.connected = true;
   }
 
-  /** Called when the player really left (or didn't come back in time). */
-  override onLeave(client: Client): void {
-    this.state.players.delete(client.sessionId);
+  /** They really left (or didn't come back in time). */
+  override onLeave(client: LobbyClient): void {
+    // If this connection was replaced by a newer one, the seat isn't theirs to free.
+    if (!this.ownsSeat(client)) return;
+    this.removePlayer(client.auth!.id);
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  private hostId(): number | null {
+    return this.state.hostUserId || null;
+  }
+
+  private ownsSeat(client: LobbyClient): boolean {
+    const userId = client.auth?.id;
+    return userId !== undefined && this.sessionOf.get(userId) === client.sessionId;
+  }
+
+  private playerFor(client: LobbyClient): LobbyPlayer | undefined {
+    return this.ownsSeat(client) ? this.state.players.get(String(client.auth!.id)) : undefined;
+  }
+
+  private clientOf(userId: number): LobbyClient | undefined {
+    const sessionId = this.sessionOf.get(userId);
+    return sessionId ? this.clients.get(sessionId) : undefined;
+  }
+
+  private removePlayer(userId: number): void {
+    const leaving = this.state.players.get(String(userId));
+    this.state.players.delete(String(userId));
+    this.sessionOf.delete(userId);
+    this.lastEmoteAt.delete(userId);
+    if (this.state.hostUserId === userId) {
+      const next = pickNextHost([...this.state.players.values()], userId);
+      this.state.hostUserId = next ?? 0;
+      const nextPlayer = next ? this.state.players.get(String(next)) : undefined;
+      if (nextPlayer && leaving) {
+        this.broadcast(LOBBY_RECEIVE.notice, { text: `${nextPlayer.nickname} is now the host` });
+      }
+    }
   }
 }

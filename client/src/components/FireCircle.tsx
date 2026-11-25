@@ -20,8 +20,11 @@ export interface CirclePlayer {
   appearance: CharacterAppearance;
   ready: boolean;
   speaking?: boolean;
-  /** Change this number to make the character celebrate once (e.g. on win or ready). */
-  celebrateKey?: number;
+  /** False while their connection has dropped (seat held): drawn faded, tagged "away". */
+  connected?: boolean;
+  isHost?: boolean;
+  /** Set a new key to play a one-off emote (wave or celebrate). */
+  emote?: { kind: 'wave' | 'celebrate'; key: number };
 }
 
 interface Point {
@@ -131,16 +134,20 @@ function SeatedCharacter({
     };
   }, [seatX, seatY]);
 
-  // Celebrate briefly when asked.
+  // Play an emote (wave / celebrate) briefly when one arrives.
+  const emoteKind = player.emote?.kind;
+  const emoteKey = player.emote?.key;
   useEffect(() => {
-    if (!player.celebrateKey) return;
-    const start = setTimeout(() => setAnimation('celebrate'), 0);
-    const stop = setTimeout(() => setAnimation('idle'), 1500);
+    if (!emoteKind || !emoteKey) return;
+    const start = setTimeout(() => setAnimation(emoteKind), 0);
+    const stop = setTimeout(() => setAnimation('idle'), 1600);
     return () => {
       clearTimeout(start);
       clearTimeout(stop);
     };
-  }, [player.celebrateKey]);
+  }, [emoteKind, emoteKey]);
+
+  const away = player.connected === false;
 
   // Depth: further back (smaller y) = smaller and drawn behind.
   const depth = Math.min(Math.max((position.y - 30) / 60, 0), 1);
@@ -156,7 +163,9 @@ function SeatedCharacter({
         transitionDuration: `${WALK_MS}ms`,
       }}
     >
-      <div className={`seat-figure${player.speaking ? ' is-speaking' : ''}`}>
+      <div
+        className={`seat-figure${player.speaking ? ' is-speaking' : ''}${away ? ' is-away' : ''}`}
+      >
         <Character
           appearance={player.appearance}
           animation={animation}
@@ -164,9 +173,11 @@ function SeatedCharacter({
           height={height}
         />
       </div>
-      <div className={`name-tag${player.ready ? ' is-ready' : ''}`}>
+      <div className={`name-tag${player.ready ? ' is-ready' : ''}${away ? ' is-away' : ''}`}>
+        {player.isHost && <span aria-label="host">👑 </span>}
         {player.ready && <span aria-hidden="true">✓ </span>}
         {player.nickname}
+        {away && <span className="name-tag-away"> · away</span>}
         <span className="sr-only">{player.ready ? ', ready' : ', not ready yet'}</span>
       </div>
     </div>

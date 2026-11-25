@@ -184,3 +184,160 @@
   background: var(--sun);
   border-color: var(--ink);
 }
+
+/* ---------- milestone 3: live lobby ---------- */
+.lobby-invite {
+  margin-left: auto;
+  flex: none;
+}
+
+/* Phones: the page scrolls; the fire circle keeps a fixed share of the screen. */
+@media (max-width: 819px) and (orientation: portrait), (max-width: 599px) {
+  .lobby {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .lobby-stage {
+    flex: none;
+    height: 56dvh;
+  }
+}
+/* Laptops / landscape: the side panel scrolls on its own. */
+@media (min-width: 820px), (orientation: landscape) and (min-width: 600px) {
+  .lobby-side {
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+
+.side-note {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--cream-muted);
+}
+.game-card:disabled:not(.is-selected) {
+  opacity: 0.55;
+}
+.game-card.is-selected:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.emote-row {
+  display: flex;
+  gap: 8px;
+}
+.emote-row .btn {
+  flex: 1;
+}
+
+.connection-banner {
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink);
+  background: var(--sun);
+}
+.connection-banner.is-disconnected {
+  color: #fff;
+  background: var(--terracotta);
+}
+.link-inline {
+  font: inherit;
+  font-weight: 900;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.who-is-here {
+  border-radius: var(--radius);
+  background: var(--night-2);
+  border: 1.5px solid rgba(253, 241, 220, 0.12);
+}
+.who-is-here summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.who-is-here ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 8px;
+}
+.who-is-here li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 4px;
+  border-top: 1px solid rgba(253, 241, 220, 0.08);
+}
+.who-is-here li.is-away {
+  opacity: 0.6;
+}
+.who-name {
+  font-weight: 800;
+}
+.who-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(253, 241, 220, 0.1);
+  color: var(--cream-muted);
+}
+.badge-ready {
+  color: var(--ink);
+  background: var(--leaf);
+}
+.who-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.btn-tiny {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  border-width: 2px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.btn-danger {
+  color: #ffd9d2;
+  border-color: rgba(255, 107, 107, 0.6);
+}
+
+.end-screen {
+  min-height: 100dvh;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+.end-screen h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+.end-screen p {
+  margin: 0;
+  color: var(--cream-muted);
+}

@@ -3,9 +3,9 @@
 Browser games for Big Mammy's grandchildren: link in, sign in, play, and talk by voice.
 No installs, no ads, no tracking, and you need the family code to get in.
 
-> **Status:** Phase 1, milestone 2. Family code, accounts (nickname + password) and the
-> character creator work. The lobby shows you plus pretend cousins; the live lobby,
-> voice, leaderboard and admin tools come in the next milestones.
+> **Status:** Phase 1, milestone 3. Family code, accounts, character creator and the
+> live family lobby (fire circle, ready, host tools, waves, reconnecting) work. Voice,
+> leaderboard, family guide, admin page and deployment come in the next milestones.
 
 ## What's in this folder
 
@@ -51,6 +51,10 @@ laptop's IP address (`ipconfig`, look for "IPv4 Address"), and open
 `http://<that-ip>:5173` on the phone. Windows Firewall may ask to allow Node: allow it
 on **private** networks only. (The microphone needs HTTPS on phones, so voice testing on
 phones will use the deployed site; we'll cover this in milestone 4.)
+
+**Testing with several cousins on one laptop:** each browser profile keeps one sign-in.
+Open the site at `http://localhost:5173` in one tab and `http://127.0.0.1:5173` in
+another (they count as different sites), or use a private/incognito window.
 
 ## Useful commands
 

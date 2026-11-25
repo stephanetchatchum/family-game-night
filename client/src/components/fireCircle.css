@@ -169,3 +169,15 @@
     transition: none;
   }
 }
+
+/* Connection dropped: seat is held for a minute, drawn faded. */
+.seat-figure.is-away {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+}
+.name-tag.is-away {
+  opacity: 0.75;
+}
+.name-tag-away {
+  font-weight: 600;
+}

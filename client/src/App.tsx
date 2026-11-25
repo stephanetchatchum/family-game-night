@@ -9,27 +9,19 @@
  * A tiny hash router is enough here and works on any static host. Screens that need
  * a signed-in cousin send you back to the start if you aren't.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { PublicUser } from '@fgn/shared';
 import { api, getFamilyCode } from './api';
 import { AuthPage } from './pages/AuthPage';
-import { CharacterPage } from './pages/CharacterPage';
 import { LandingPage } from './pages/LandingPage';
-import { LobbyPage } from './pages/LobbyPage';
+import { go, screenFromHash, type Screen } from './navigation';
 
-type Screen = 'landing' | 'join' | 'character' | 'lobby';
-
-function screenFromHash(): Screen {
-  const hash = window.location.hash.replace(/^#\/?/, '');
-  if (hash.startsWith('join')) return 'join';
-  if (hash.startsWith('character')) return 'character';
-  if (hash.startsWith('lobby')) return 'lobby';
-  return 'landing';
-}
-
-export function go(screen: Screen) {
-  window.location.hash = screen === 'landing' ? '/' : `/${screen}`;
-}
+// Loaded only after sign-in, so the first screen stays small on slow phone data.
+// (The lobby brings the realtime library, the biggest part of the code.)
+const CharacterPage = lazy(() =>
+  import('./pages/CharacterPage').then((m) => ({ default: m.CharacterPage })),
+);
+const LobbyPage = lazy(() => import('./pages/LobbyPage').then((m) => ({ default: m.LobbyPage })));
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash);
@@ -97,16 +89,22 @@ export function App() {
       return <AuthPage onSignedIn={signedIn} onBack={() => go('landing')} />;
     case 'character':
       return (
-        <CharacterPage
-          user={user!}
-          onSaved={(updated) => {
-            setUser(updated);
-            go('lobby');
-          }}
-        />
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <CharacterPage
+            user={user!}
+            onSaved={(updated) => {
+              setUser(updated);
+              go('lobby');
+            }}
+          />
+        </Suspense>
       );
     case 'lobby':
-      return <LobbyPage user={user!} onSignOut={signOut} />;
+      return (
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <LobbyPage user={user!} onSignOut={signOut} />
+        </Suspense>
+      );
     default:
       return <LandingPage onCodeAccepted={() => go('join')} />;
   }

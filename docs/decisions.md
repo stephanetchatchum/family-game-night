@@ -20,6 +20,20 @@ knows why things are the way they are. Newest at the bottom of each section.
 | Package manager | npm workspaces                                                                                                            | Comes with Node; nothing extra to install.                                                                                |
 | TypeScript      | 6.0.x (not 7)                                                                                                             | typescript-eslint does not yet support TypeScript 7.                                                                      |
 
+## Lobby
+
+| Decision                 | Choice                                                                                             | Why                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Number of lobbies        | One family lobby (the fire circle), up to 20 cousins                                               | Everyone sees who's online; game tables (Phase 2) get their own rooms                       |
+| Seats                    | Keyed by account, not connection                                                                   | Reloads, drops and second tabs keep the same seat and ready state                           |
+| Dropped connections      | Seat held 60 s; the browser reconnects by itself, and rejoins every 4 s if the server restarted    | Phones on bad networks, phone calls, sleeping tabs                                          |
+| Second tab or device     | The newest one wins; the old one shows "You're at the fire somewhere else"                         | No duplicate cousins in the circle                                                          |
+| Host                     | First to arrive; passes to a connected admin, otherwise whoever has been there longest             | Always someone in charge                                                                    |
+| Host and admin tools     | Pick the game, mute, remove (10-minute cooldown), make host. Only admins can mute or remove admins | Matches the brief: host and admins moderate                                                 |
+| Rules shared             | `shared/src/lobbyRules.ts` is used by both the server (enforces) and the website (shows buttons)   | One source of truth                                                                         |
+| Removal cooldown storage | In server memory                                                                                   | Simple. Known limit: a server restart within those 10 minutes lets the cousin back in early |
+| Code loading             | Lobby and character screens load after sign-in                                                     | First screen stays ~75 KB on slow data                                                      |
+
 ## Look and art
 
 | Decision         | Choice                                                                                       | Why                                                                                       |
