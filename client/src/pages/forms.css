@@ -1,0 +1,130 @@
+/* Shared by the sign-in and character screens. */
+.form-page {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+}
+.form-card {
+  width: min(100%, 460px);
+  background: var(--night-2);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1.5px solid rgba(253, 241, 220, 0.12);
+}
+.form-card-body {
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.form-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+.field-hint {
+  font-size: 0.8rem;
+  color: var(--cream-muted);
+}
+.field-hint.center {
+  text-align: center;
+  margin: 0;
+}
+.field input {
+  font: inherit;
+  font-size: 1.05rem; /* 16px+ stops iPhone Safari zooming on focus */
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 2.5px solid rgba(253, 241, 220, 0.3);
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.25);
+}
+.field input:focus {
+  outline: none;
+  border-color: var(--sun);
+}
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.checkbox input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--sun);
+}
+.notice {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: #ffe7a8;
+  border: 2.5px solid var(--ink);
+}
+.form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffe1dc;
+  background: rgba(255, 107, 107, 0.18);
+  border: 2px solid var(--danger);
+}
+.link-button {
+  align-self: flex-start;
+  font: inherit;
+  font-weight: 700;
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--cream-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  border-radius: calc(var(--radius) + 4px);
+  background: rgba(0, 0, 0, 0.25);
+}
+.mode-switch button {
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.9rem;
+  min-height: 44px;
+  border-radius: var(--radius);
+  border: none;
+  color: var(--cream-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.mode-switch button.is-active {
+  color: var(--ink);
+  background: var(--sun);
+}

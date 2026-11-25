@@ -1,9 +1,9 @@
 /**
- * Landing page: the first thing a cousin sees.
- * LAYOUT PREVIEW: the family-code check and sign-in are wired up in milestone 2.
- * For now "Let's play" just opens the lobby preview.
+ * Landing page: the first thing a cousin sees. They type the family code from the
+ * WhatsApp group; the server checks it, then we move on to sign in / sign up.
  */
 import { useState, type FormEvent } from 'react';
+import { ApiRequestError, api, getFamilyCode, rememberFamilyCode } from '../api';
 import { ART } from '../art/manifest';
 import { Illustration } from '../art/Illustration';
 import { NdopStrip } from '../components/NdopStrip';
@@ -17,13 +17,29 @@ const STATUS_TEXT: Record<ServerStatus, string> = {
   offline: "Can't reach the game room. Check your internet, then refresh.",
 };
 
-export function LandingPage({ onEnter }: { onEnter: () => void }) {
+export function LandingPage({ onCodeAccepted }: { onCodeAccepted: () => void }) {
   const status = useServerStatus();
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => getFamilyCode() ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    onEnter(); // milestone 2: verify the family code with the server first
+    if (!code.trim()) {
+      setError('Type the family code from the WhatsApp group.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.checkFamilyCode(code);
+      rememberFamilyCode(code);
+      onCodeAccepted();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -53,7 +69,7 @@ export function LandingPage({ onEnter }: { onEnter: () => void }) {
             )}
           </h1>
 
-          <form onSubmit={submit} className="landing-form">
+          <form onSubmit={submit} className="landing-form" noValidate>
             <label htmlFor="family-code" className="field-label">
               Family code
             </label>
@@ -61,20 +77,28 @@ export function LandingPage({ onEnter }: { onEnter: () => void }) {
               id="family-code"
               className="code-input"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setError(null);
+              }}
               placeholder="From the WhatsApp group"
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
+              aria-invalid={error !== null}
+              aria-describedby={error ? 'family-code-error' : undefined}
             />
-            <button type="submit" className="btn btn-primary btn-big">
-              Let&apos;s play
+            {error && (
+              <p id="family-code-error" className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary btn-big" disabled={busy}>
+              {busy ? 'Checking…' : "Let's play"}
             </button>
           </form>
 
-          <p className="landing-secondary">
-            New here? <a href="#/lobby">Create your character</a>
-          </p>
+          <p className="landing-secondary">Family only. Ask in the WhatsApp group for the code.</p>
 
           <p className={`status-pill status-${status}`} role="status" aria-live="polite">
             <span className="status-dot" aria-hidden="true" />

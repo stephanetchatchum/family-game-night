@@ -20,6 +20,10 @@ const commaList = z
       .filter((item) => item.length > 0),
   );
 
+/** An optional setting where an empty value ("NAME=" in .env) means "not set". */
+const optionalNonEmpty = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   // SERVER_PORT wins when set (our .env sets it locally). Hosting platforms like Render
@@ -32,7 +36,18 @@ const EnvSchema = z.object({
     .min(6, 'FAMILY_CODE must be at least 6 characters.')
     .refine((code) => code !== 'change-me', 'FAMILY_CODE is still the placeholder "change-me".'),
   ADMIN_NICKNAMES: commaList,
+  // Admin nicknames are reserved: signing up as one also needs this code, so a cousin
+  // can't grab "Stephane" first and become admin. If unset, nobody can claim them.
+  ADMIN_SETUP_CODE: optionalNonEmpty(
+    z.string().min(8, 'ADMIN_SETUP_CODE must be at least 8 characters.'),
+  ),
   CLIENT_ORIGINS: commaList,
+  // Production: Neon's connection string. Unset locally: we use PGlite, saved in DATA_DIR.
+  DATABASE_URL: optionalNonEmpty(z.string().url('DATABASE_URL must be a postgres:// address.')),
+  DATA_DIR: z.string().default('.data/pglite'),
+  // How many proxies sit in front of the server (Render has 1). Needed to see each
+  // cousin's real IP address for login rate limits. Use 0 if there's no proxy.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
 });
 
 export interface Config {
@@ -41,7 +56,12 @@ export interface Config {
   /** Stored already normalised, so comparisons ignore case/spaces/dashes. */
   familyCode: string;
   adminNicknames: string[];
+  adminSetupCode: string | null;
   clientOrigins: string[];
+  databaseUrl: string | null;
+  /** PGlite folder, or null to keep the database in memory (tests). */
+  dataDir: string | null;
+  trustProxy: number;
 }
 
 /** Turn raw environment variables into a checked Config, or throw a readable error. */
@@ -59,6 +79,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: parsed.SERVER_PORT ?? parsed.PORT,
     familyCode: normalizeFamilyCode(parsed.FAMILY_CODE),
     adminNicknames: parsed.ADMIN_NICKNAMES,
+    adminSetupCode: parsed.ADMIN_SETUP_CODE ?? null,
     clientOrigins: parsed.CLIENT_ORIGINS,
+    databaseUrl: parsed.DATABASE_URL ?? null,
+    dataDir: parsed.NODE_ENV === 'test' ? null : parsed.DATA_DIR,
+    trustProxy: parsed.TRUST_PROXY,
   };
 }

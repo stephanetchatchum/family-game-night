@@ -1,10 +1,12 @@
 /**
  * Lobby: the fire circle plus the game picker.
- * LAYOUT PREVIEW: uses pretend cousins who arrive one by one. Milestone 3 swaps the
- * pretend list for the live lobby room (real players, host controls, ready sync).
+ * You (the signed-in cousin) arrive first, with your real character.
+ * The OTHER cousins are still pretend: milestone 3 swaps them for the live lobby
+ * room (real players, host controls, ready sync).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { randomAppearance } from '@fgn/shared';
+import { nicknameKey, randomAppearance, type PublicUser } from '@fgn/shared';
+import { go } from '../App';
 import { Celebration } from '../components/Celebration';
 import { FireCircle, type CirclePlayer } from '../components/FireCircle';
 import './lobby.css';
@@ -55,22 +57,45 @@ const GAMES = [
   { id: 'werewolf', name: 'Werewolf', detail: 'Coming soon', available: false, icon: '🌙' },
 ];
 
-export function LobbyPage({ onLeave }: { onLeave: () => void }) {
+interface Props {
+  user: PublicUser;
+  onSignOut: () => void;
+}
+
+export function LobbyPage({ user, onSignOut }: Props) {
   const [players, setPlayers] = useState<CirclePlayer[]>([]);
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null);
   const [burst, setBurst] = useState(0);
   const [selectedGame, setSelectedGame] = useState('check');
   const me = players[0];
 
-  const nextIndex = useRef(0);
+  // You arrive first; then pretend cousins (skipping anyone with your nickname).
+  const arrived = useRef(0);
   const addPlayer = useCallback(() => {
-    const index = nextIndex.current;
-    if (index >= PRETEND_NAMES.length) return;
-    nextIndex.current = index + 1;
-    const next = pretendPlayer(index);
-    setPlayers((list) => [...list, next]);
-    setToast({ key: Date.now(), text: `${next.nickname} arrived at the fire` });
-  }, []);
+    const count = arrived.current;
+    let next: CirclePlayer | undefined;
+    if (count === 0) {
+      next = {
+        id: `user-${user.id}`,
+        nickname: user.nickname,
+        appearance: user.appearance,
+        ready: false,
+      };
+    } else {
+      const pool = PRETEND_NAMES.map((_, i) => pretendPlayer(i)).filter(
+        (p) => nicknameKey(p.nickname) !== nicknameKey(user.nickname),
+      );
+      next = pool[count - 1];
+    }
+    if (!next) return;
+    arrived.current = count + 1;
+    const player = next;
+    setPlayers((list) => [...list, player]);
+    setToast({
+      key: Date.now(),
+      text: count === 0 ? 'You arrived at the fire' : `${player.nickname} arrived at the fire`,
+    });
+  }, [user]);
 
   // Pretend cousins arrive one by one when the lobby opens.
   useEffect(() => {
@@ -102,11 +127,9 @@ export function LobbyPage({ onLeave }: { onLeave: () => void }) {
   return (
     <div className="lobby">
       <header className="lobby-bar">
-        <button className="btn btn-ghost btn-small" onClick={onLeave} aria-label="Back to start">
-          ←
-        </button>
         <b className="lobby-title">Big Mammy&apos;s Game Night</b>
         <span className="chip">Room · MANGO</span>
+        {user.isAdmin && <span className="chip chip-admin">Admin</span>}
         <button
           className="btn btn-ghost btn-small lobby-mic"
           aria-label="Microphone on. Tap to mute."
@@ -161,8 +184,17 @@ export function LobbyPage({ onLeave }: { onLeave: () => void }) {
             {me?.ready ? "I'm ready ✓" : "I'm ready"}
           </button>
 
+          <div className="lobby-account">
+            <button className="btn btn-ghost btn-small" onClick={() => go('character')}>
+              ✏️ Edit my character
+            </button>
+            <button className="btn btn-ghost btn-small" onClick={onSignOut}>
+              Sign out
+            </button>
+          </div>
+
           <div className="preview-tools">
-            <span>Preview only:</span>
+            <span>Preview only (pretend cousins):</span>
             <button className="btn btn-ghost btn-small" onClick={addPlayer}>
               + Cousin arrives
             </button>

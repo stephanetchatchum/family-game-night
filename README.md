@@ -3,8 +3,9 @@
 Browser games for Big Mammy's grandchildren: link in, sign in, play, and talk by voice.
 No installs, no ads, no tracking, and you need the family code to get in.
 
-> **Status:** Phase 1, milestone 1 (project skeleton). The page loads and checks that it
-> can reach the game server. Accounts, lobby and voice come in the next milestones.
+> **Status:** Phase 1, milestone 2. Family code, accounts (nickname + password) and the
+> character creator work. The lobby shows you plus pretend cousins; the live lobby,
+> voice, leaderboard and admin tools come in the next milestones.
 
 ## What's in this folder
 
@@ -25,8 +26,10 @@ You need **Node.js 22 or newer** (`node -v` to check).
    npm install
    ```
 
-2. Create your settings file. Copy `.env.example` to `.env` and fill in `FAMILY_CODE`.
-   `.env` is ignored by git, so it never ends up on GitHub.
+2. Create your settings file. Copy `.env.example` to `.env` and fill in `FAMILY_CODE`
+   and `ADMIN_SETUP_CODE` (a private code only the admins know; you type it once when
+   signing up as Stephane, Precious or Andin). `.env` is ignored by git, so it never
+   ends up on GitHub.
 
    ```powershell
    Copy-Item .env.example .env
@@ -38,7 +41,10 @@ You need **Node.js 22 or newer** (`node -v` to check).
    npm run dev
    ```
 
-4. Open <http://localhost:5173>. You should see "Game room is awake and ready."
+4. Open <http://localhost:5173>, enter the family code, and create a player.
+
+Your local accounts are saved in `server/.data/pglite` (a real Postgres database that
+runs inside Node). To start fresh, stop the server and delete that folder.
 
 **Testing on your phone:** connect the phone to the same Wi-Fi as the laptop, find the
 laptop's IP address (`ipconfig`, look for "IPv4 Address"), and open
@@ -64,6 +70,10 @@ phones will use the deployed site; we'll cover this in milestone 4.)
   or it has no `FAMILY_CODE=` line. See step 2.
 - **"Can't reach the game room"** locally: is the server running? Look for
   "Game server ready" in the terminal. Port 2567 might be in use by another program.
+- **"That nickname is reserved for an admin"**: the admin nicknames need the
+  `ADMIN_SETUP_CODE` from `.env`. If it's empty, nobody can claim them.
+- **"Too many tries"**: the login or family-code limit kicked in. Wait 15 minutes, or
+  restart the server (limits are kept in memory).
 - **`npm install` fails**: delete `node_modules` and `package-lock.json`, and run it again.
 - **Port 5173 already in use**: another `npm run dev` is still running. Close that terminal.
 

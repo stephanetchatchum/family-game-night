@@ -167,3 +167,25 @@ a {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Start-up screen while we check the sign-in (or the free server wakes up). */
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--cream-muted);
+}
+.boot-flame {
+  font-size: 2.4rem;
+  display: inline-block;
+  animation: boot-flicker 1s ease-in-out infinite alternate;
+}
+@keyframes boot-flicker {
+  to {
+    transform: scale(1.12) rotate(-4deg);
+  }
+}

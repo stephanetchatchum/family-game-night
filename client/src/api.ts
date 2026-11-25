@@ -1,0 +1,121 @@
+/**
+ * Talking to the game server's HTTP API.
+ *
+ * The login token is kept in localStorage, so a cousin stays signed in on their
+ * phone. (We don't use cookies: iPhone Safari blocks cookies between our two domains.)
+ * The family code is remembered too, after it has been checked once.
+ */
+import type {
+  ApiError,
+  ApiErrorCode,
+  AuthResponse,
+  CharacterAppearance,
+  LoginRequest,
+  PublicUser,
+  SignupRequest,
+} from '@fgn/shared';
+import { SERVER_URL } from './config';
+
+const TOKEN_KEY = 'fgn.token';
+const FAMILY_CODE_KEY = 'fgn.familyCode';
+
+/** An error with a message that is safe and friendly to show on screen. */
+export class ApiRequestError extends Error {
+  constructor(
+    public readonly code: ApiErrorCode | 'network',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** localStorage can throw (private browsing, storage full): never let that crash the app. */
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeStorage(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* ignore: the cousin will just have to sign in again next time */
+  }
+}
+
+export const getToken = () => readStorage(TOKEN_KEY);
+export const getFamilyCode = () => readStorage(FAMILY_CODE_KEY);
+export const rememberFamilyCode = (code: string) => writeStorage(FAMILY_CODE_KEY, code);
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${SERVER_URL}/api${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiRequestError(
+      'network',
+      "Can't reach the game room. Check your internet and try again.",
+    );
+  }
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = (data as ApiError | null)?.error;
+    if (error?.code === 'not_signed_in') writeStorage(TOKEN_KEY, null);
+    throw new ApiRequestError(
+      error?.code ?? 'server_error',
+      error?.message ?? 'Something went wrong. Try again in a moment.',
+    );
+  }
+  return data as T;
+}
+
+export const api = {
+  checkFamilyCode: (familyCode: string) =>
+    request<{ ok: true }>('POST', '/family-code', { familyCode }),
+
+  async signup(input: SignupRequest): Promise<PublicUser> {
+    const result = await request<AuthResponse>('POST', '/auth/signup', input);
+    writeStorage(TOKEN_KEY, result.token);
+    return result.user;
+  },
+
+  async login(input: LoginRequest): Promise<PublicUser> {
+    const result = await request<AuthResponse>('POST', '/auth/login', input);
+    writeStorage(TOKEN_KEY, result.token);
+    return result.user;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request('POST', '/auth/logout');
+    } finally {
+      writeStorage(TOKEN_KEY, null); // signed out on this device even if offline
+    }
+  },
+
+  /** The signed-in cousin, or null if not signed in (or the session expired). */
+  async me(): Promise<PublicUser | null> {
+    if (!getToken()) return null;
+    try {
+      return (await request<{ user: PublicUser }>('GET', '/me')).user;
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.code === 'not_signed_in') return null;
+      throw error;
+    }
+  },
+
+  async saveAppearance(appearance: CharacterAppearance): Promise<PublicUser> {
+    return (await request<{ user: PublicUser }>('PUT', '/me/appearance', { appearance })).user;
+  },
+};

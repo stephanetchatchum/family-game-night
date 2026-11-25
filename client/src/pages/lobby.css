@@ -173,3 +173,14 @@
     margin-top: auto;
   }
 }
+
+.lobby-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip-admin {
+  color: var(--ink);
+  background: var(--sun);
+  border-color: var(--ink);
+}

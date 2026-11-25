@@ -1,45 +1,52 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HealthResponse } from '@fgn/shared';
-import { loadConfig } from './config.js';
-import { registerHttpRoutes } from './http.js';
+import { startTestServer, type TestServer } from './testing/testServer.js';
 
-let server: Server;
-let baseUrl: string;
+let server: TestServer;
 
 beforeAll(async () => {
-  const app = express();
-  registerHttpRoutes(
-    app,
-    loadConfig({ FAMILY_CODE: 'TEST-CODE-123', CLIENT_ORIGINS: 'http://allowed.test' }),
-  );
-  server = createServer(app);
-  await new Promise<void>((resolve) => server.listen(0, resolve)); // 0 = any free port
-  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  server = await startTestServer();
 });
 
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(() => server.close());
 
 describe('GET /api/health', () => {
   it('reports the server is awake', async () => {
-    const res = await fetch(`${baseUrl}/api/health`);
+    const res = await server.request('GET', '/api/health');
     expect(res.status).toBe(200);
-    const body = (await res.json()) as HealthResponse;
+    const body = res.body as HealthResponse;
     expect(body.ok).toBe(true);
     expect(typeof body.version).toBe('string');
   });
 
   it('allows our own site (CORS)', async () => {
-    const res = await fetch(`${baseUrl}/api/health`, {
-      headers: { Origin: 'http://allowed.test' },
+    const res = await server.request('GET', '/api/health', undefined, undefined, {
+      Origin: 'http://allowed.test',
     });
     expect(res.headers.get('access-control-allow-origin')).toBe('http://allowed.test');
   });
 
-  it('does not allow other sites', async () => {
-    const res = await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'http://evil.test' } });
+  it('does not allow other sites outside development', async () => {
+    const res = await server.request('GET', '/api/health', undefined, undefined, {
+      Origin: 'http://evil.test',
+    });
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('error handling', () => {
+  it('answers unknown API paths with a friendly 404', async () => {
+    const res = await server.request('GET', '/api/nope');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('bad_request');
+  });
+
+  it('rejects garbled JSON calmly', async () => {
+    const res = await fetch(`${server.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not json',
+    });
+    expect(res.status).toBe(400);
   });
 });
