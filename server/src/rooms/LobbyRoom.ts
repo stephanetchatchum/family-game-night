@@ -33,6 +33,7 @@ import {
 import { userForToken } from '../accounts/sessions.js';
 import { toPublic } from '../accounts/users.js';
 import type { Db } from '../db/db.js';
+import { disabledVoice, type VoiceService } from '../voice/voiceService.js';
 
 export const LobbyPlayer = schema(
   {
@@ -62,8 +63,20 @@ export const LobbyState = schema(
 );
 export type LobbyState = SchemaType<typeof LobbyState>;
 
-/** Database access for the lobby, set once at startup (see index.ts). */
-export const lobbyServices: { db: Db | null } = { db: null };
+/** Database and voice access for the lobby, set once at startup (see gameServer.ts). */
+export const lobbyServices: { db: Db | null; voice: VoiceService } = {
+  db: null,
+  voice: disabledVoice,
+};
+
+/** The running lobby (there is only ever one), so HTTP routes can check membership. */
+let activeLobby: LobbyRoom | null = null;
+
+/** Is this cousin in the lobby right now, and are they muted by the host? */
+export function lobbyMembership(userId: number): { mutedByHost: boolean } | null {
+  const player = activeLobby?.state.players.get(String(userId));
+  return player ? { mutedByHost: player.mutedByHost } : null;
+}
 
 /**
  * Kicked cousins can't rejoin until this time (userId -> ms timestamp).
@@ -89,8 +102,14 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
   /** Which connection currently "owns" each player (userId -> sessionId). */
   private sessionOf = new Map<number, string>();
   private lastEmoteAt = new Map<number, number>();
+  /** Muted by the host: remembered even if they leave and come back, until unmuted. */
+  private hostMuted = new Set<number>();
 
   override onCreate(): void {
+    // Intentional: there's one family lobby, and HTTP routes need to find it.
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    activeLobby = this;
+
     this.onMessage(LOBBY_SEND.ready, readyBody, (client, { ready }) => {
       const player = this.playerFor(client);
       if (player) player.ready = ready;
@@ -122,6 +141,10 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       const target = this.state.players.get(String(userId));
       if (!actor || !target || !canModerate(actor, target, this.hostId())) return;
       target.mutedByHost = muted;
+      if (muted) this.hostMuted.add(userId);
+      else this.hostMuted.delete(userId);
+      // Enforced by LiveKit, so a modified browser can't get around it.
+      void lobbyServices.voice.setCanPublish(userId, !muted);
     });
 
     this.onMessage(LOBBY_SEND.makeHost, userIdBody, (client, { userId }) => {
@@ -191,7 +214,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
           isAdmin: user.isAdmin,
           ready: false,
           connected: true,
-          mutedByHost: false,
+          mutedByHost: this.hostMuted.has(user.id),
           joinedAt: Date.now(),
         }),
       );
@@ -241,8 +264,14 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
     return sessionId ? this.clients.get(sessionId) : undefined;
   }
 
+  override onDispose(): void {
+    if (activeLobby === this) activeLobby = null;
+  }
+
   private removePlayer(userId: number): void {
     const leaving = this.state.players.get(String(userId));
+    // Out of the lobby means out of the lobby's voice chat too.
+    void lobbyServices.voice.remove(userId);
     this.state.players.delete(String(userId));
     this.sessionOf.delete(userId);
     this.lastEmoteAt.delete(userId);

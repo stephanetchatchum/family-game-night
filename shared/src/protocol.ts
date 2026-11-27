@@ -70,4 +70,13 @@ export type ApiErrorCode =
   | 'wrong_login'
   | 'not_signed_in'
   | 'too_many_attempts'
+  | 'voice_unavailable'
+  | 'not_in_lobby'
   | 'server_error';
+
+/** POST /api/voice/token: a short-lived pass to join the voice chat. */
+export interface VoiceTokenResponse {
+  /** LiveKit server address (wss://…). */
+  url: string;
+  token: string;
+}

@@ -8,6 +8,8 @@ import { accountRoutes, sendError } from './accounts/routes.js';
 import type { Config } from './config.js';
 import type { Db } from './db/db.js';
 import { SERVER_VERSION } from './version.js';
+import { voiceRoutes } from './voice/voiceRoutes.js';
+import { disabledVoice, type VoiceService } from './voice/voiceService.js';
 
 const startedAt = Date.now();
 
@@ -35,7 +37,12 @@ function allowOurSite(config: Config) {
   };
 }
 
-export function registerHttpRoutes(app: Application, config: Config, db: Db): void {
+export function registerHttpRoutes(
+  app: Application,
+  config: Config,
+  db: Db,
+  voice: VoiceService = disabledVoice,
+): void {
   app.disable('x-powered-by');
   // Behind Render's proxy, this makes req.ip the cousin's real address (for rate limits).
   app.set('trust proxy', config.trustProxy);
@@ -57,6 +64,7 @@ export function registerHttpRoutes(app: Application, config: Config, db: Db): vo
   });
 
   app.use('/api', accountRoutes(config, db));
+  app.use('/api', voiceRoutes(db, voice));
 
   app.use('/api', (_req: Request, res: Response) => {
     sendError(res, 404, 'bad_request', 'Not found.');

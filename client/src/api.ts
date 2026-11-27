@@ -13,6 +13,7 @@ import type {
   LoginRequest,
   PublicUser,
   SignupRequest,
+  VoiceTokenResponse,
 } from '@fgn/shared';
 import { SERVER_URL } from './config';
 
@@ -118,4 +119,7 @@ export const api = {
   async saveAppearance(appearance: CharacterAppearance): Promise<PublicUser> {
     return (await request<{ user: PublicUser }>('PUT', '/me/appearance', { appearance })).user;
   },
+
+  /** A pass to join the lobby's voice chat (only works while in the lobby). */
+  voiceToken: () => request<VoiceTokenResponse>('POST', '/voice/token'),
 };

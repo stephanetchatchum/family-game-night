@@ -56,6 +56,23 @@ declare module 'express-serve-static-core' {
   }
 }
 
+/**
+ * Middleware: only lets signed-in cousins through, and puts them in `req.user`.
+ * Express 5 passes errors from async handlers to the error handler automatically.
+ */
+export function makeRequireUser(db: Db) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const token = bearerToken(req);
+    const user = token ? await userForToken(db, token) : null;
+    if (!user) {
+      sendError(res, 401, 'not_signed_in', 'Please sign in again.');
+      return;
+    }
+    req.user = toPublic(user);
+    next();
+  };
+}
+
 // Request bodies. Strings are length-capped so nobody can send megabytes of text.
 const familyCodeBody = z.object({ familyCode: z.string().max(100) });
 const signupBody = z.object({
@@ -104,17 +121,7 @@ export function accountRoutes(config: Config, db: Db): Router {
     return true;
   }
 
-  /** Express 5 passes errors from async handlers to the error handler automatically. */
-  const requireUser = async (req: Request, res: Response, next: NextFunction) => {
-    const token = bearerToken(req);
-    const user = token ? await userForToken(db, token) : null;
-    if (!user) {
-      sendError(res, 401, 'not_signed_in', 'Please sign in again.');
-      return;
-    }
-    req.user = toPublic(user);
-    next();
-  };
+  const requireUser = makeRequireUser(db);
 
   router.post('/family-code', (req, res) => {
     const body = familyCodeBody.safeParse(req.body);

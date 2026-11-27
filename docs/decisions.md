@@ -34,6 +34,22 @@ knows why things are the way they are. Newest at the bottom of each section.
 | Removal cooldown storage | In server memory                                                                                   | Simple. Known limit: a server restart within those 10 minutes lets the cousin back in early |
 | Code loading             | Lobby and character screens load after sign-in                                                     | First screen stays ~75 KB on slow data                                                      |
 
+## Voice
+
+| Decision          | Choice                                                                                          | Why                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Provider          | LiveKit Cloud free plan; our server signs short-lived voice passes (6 h)                        | No audio passes through our server; the secret never reaches browsers    |
+| Who can join      | Only cousins currently in the lobby                                                             | Voice follows the lobby: removed from the lobby means removed from voice |
+| What can be sent  | Microphone only (never camera or screen), enforced in the pass                                  | "Never require video", and less to moderate                              |
+| Host mute         | Enforced by LiveKit (publish permission removed), remembered until unmuted, even across rejoins | A modified browser can't get around it                                   |
+| Starting voice    | Always from a tap; a "Tap to hear everyone" button if the phone still blocks sound              | iPhone Safari only allows audio and the mic after a tap                  |
+| Modes             | Open mic with mute (default), or push-to-talk (hold a button, or the space bar)                 | From the brief                                                           |
+| Deafen            | Silences everyone and mutes your mic                                                            | Quick break without leaving                                              |
+| Per-person volume | Slider per cousin, saved on that device; uses Web Audio so it works on iPhone                   | Loud and quiet cousins                                                   |
+| Low data mode     | Voice at ~12 kbps instead of ~24 kbps, no redundancy, and no decorative animations or confetti  | Expensive mobile data, cheap phones                                      |
+| Download size     | Voice library (~155 KB) loads only after "Join the voice chat" is tapped and a pass is granted  | First screens stay small                                                 |
+| Privacy           | Only "is this person talking" is measured; nothing is recorded or stored                        | Stated on the microphone help screen                                     |
+
 ## Look and art
 
 | Decision         | Choice                                                                                       | Why                                                                                       |

@@ -1,0 +1,140 @@
+.voice-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.voice-controls {
+  display: flex;
+  gap: 8px;
+}
+.voice-controls .btn {
+  min-height: 52px;
+}
+.voice-mic,
+.voice-ptt {
+  flex: 1;
+  background: var(--cream);
+}
+.voice-mic.is-live,
+.voice-ptt.is-live {
+  background: var(--leaf);
+}
+.voice-ptt {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none; /* no "copy" bubble on long press (iPhone) */
+  touch-action: none;
+}
+.voice-gear {
+  flex: none;
+  width: 52px;
+  padding: 0;
+  font-size: 1.2rem;
+}
+.btn.is-active {
+  background: var(--terracotta);
+  color: #fff;
+}
+.voice-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--cream-muted);
+}
+.voice-note.is-error {
+  color: #ffd0c8;
+}
+.voice-tip {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.85rem;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: #ffe7a8;
+}
+.voice-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--night-2);
+  border: 1.5px solid rgba(253, 241, 220, 0.12);
+}
+.voice-settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.voice-settings legend {
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.voice-settings .checkbox input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--sun);
+}
+
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--cream-muted);
+}
+.volume-row input[type='range'] {
+  flex: 1;
+  accent-color: var(--sun);
+  min-height: 32px;
+}
+
+.mic-help {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  overflow-y: auto;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  background: var(--night);
+}
+.mic-help h2 {
+  margin: 0 0 8px;
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+.mic-help-intro {
+  color: var(--cream-muted);
+}
+.mic-help details {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--night-2);
+}
+.mic-help summary {
+  font-weight: 800;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.mic-help ol {
+  padding-left: 1.3rem;
+  line-height: 1.6;
+}
+.mic-help-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
+
+/* Low data mode: switch off decorative motion (saves battery on cheap phones too). */
+.low-data .fire-glow,
+.low-data .placeholder-eyes,
+.low-data .anim-idle .placeholder-character,
+.low-data .flame {
+  animation: none !important;
+}

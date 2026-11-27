@@ -18,6 +18,21 @@ import { createUser } from '../accounts/users.js';
 import { loadConfig } from '../config.js';
 import { openDb, type Db } from '../db/db.js';
 import { createGameServer } from '../gameServer.js';
+import type { VoiceService } from '../voice/voiceService.js';
+
+/** A pretend voice service that records what the lobby asked it to do. */
+const voiceCalls: string[] = [];
+const fakeVoice: VoiceService = {
+  enabled: true,
+  url: 'wss://voice.example.test',
+  createToken: async (user, { canPublish }) => `pass-${user.id}-${canPublish ? 'speak' : 'listen'}`,
+  setCanPublish: async (userId, canPublish) => {
+    voiceCalls.push(`${canPublish ? 'unmute' : 'mute'} ${userId}`);
+  },
+  remove: async (userId) => {
+    voiceCalls.push(`remove ${userId}`);
+  },
+};
 
 let db: Db;
 let gameServer: Server;
@@ -27,7 +42,7 @@ const openRooms: Room[] = [];
 beforeAll(async () => {
   const config = loadConfig({ NODE_ENV: 'test', FAMILY_CODE: 'TEST-FAMILY-42' });
   db = await openDb(config);
-  gameServer = createGameServer(config, db);
+  gameServer = createGameServer(config, db, fakeVoice);
   await gameServer.listen(0); // any free port
   const address = (
     gameServer.transport as unknown as { server: { address(): AddressInfo } }
@@ -241,5 +256,57 @@ describe('emotes', () => {
     await until(() => received.length >= 1);
     await until(() => true, 150);
     expect(received).toEqual([{ userId: a.id, kind: 'wave' }]);
+  });
+});
+
+describe('voice', () => {
+  async function voicePass(token: string) {
+    const res = await fetch(`${endpoint}/api/voice/token`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const body = (await res.json()) as { url?: string; token?: string };
+    return { status: res.status, body };
+  }
+
+  it('only gives voice passes to cousins in the lobby', async () => {
+    const a = await makeCousin();
+    expect((await voicePass(a.token)).status).toBe(403);
+    await join(a.token);
+    const res = await voicePass(a.token);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ url: 'wss://voice.example.test', token: `pass-${a.id}-speak` });
+  });
+
+  it('enforces host mutes through the voice service, even after leaving and rejoining', async () => {
+    const host = await makeCousin();
+    const cousin = await makeCousin();
+    const roomHost = await join(host.token);
+    const roomCousin = await join(cousin.token);
+    await until(() => player(roomHost, cousin.id) !== undefined);
+
+    roomHost.send(LOBBY_SEND.mute, { userId: cousin.id, muted: true });
+    await until(() => voiceCalls.includes(`mute ${cousin.id}`));
+    expect((await voicePass(cousin.token)).body.token).toBe(`pass-${cousin.id}-listen`);
+
+    // Leaving and coming back doesn't lift the mute.
+    await roomCousin.leave();
+    await until(() => player(roomHost, cousin.id) === undefined);
+    await join(cousin.token);
+    await until(() => player(roomHost, cousin.id)?.mutedByHost === true);
+
+    roomHost.send(LOBBY_SEND.mute, { userId: cousin.id, muted: false });
+    await until(() => voiceCalls.includes(`unmute ${cousin.id}`));
+    expect((await voicePass(cousin.token)).body.token).toBe(`pass-${cousin.id}-speak`);
+  });
+
+  it('removes a cousin from voice when they are removed from the lobby', async () => {
+    const host = await makeCousin();
+    const cousin = await makeCousin();
+    const roomHost = await join(host.token);
+    await join(cousin.token);
+    await until(() => player(roomHost, cousin.id) !== undefined);
+    roomHost.send(LOBBY_SEND.kick, { userId: cousin.id });
+    await until(() => voiceCalls.includes(`remove ${cousin.id}`));
   });
 });

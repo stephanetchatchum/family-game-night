@@ -10,7 +10,7 @@
  * uses one tiny interface (`query`) and never cares which one it's talking to.
  * We write plain SQL (no ORM) so what runs is exactly what you read.
  */
-import { mkdirSync } from 'node:fs';
+import { cpSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import type { Pool, PoolClient } from 'pg';
 import type { Config } from '../config.js';
 import { runMigrations } from './migrations.js';
@@ -74,11 +74,61 @@ async function openPostgres(url: string): Promise<Db> {
   };
 }
 
+/**
+ * Move a folder out of the way. Windows can briefly refuse while files are still
+ * being released, so retry; as a last resort copy it, then empty the original.
+ */
+async function setAside(from: string, to: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  cpSync(from, to, { recursive: true });
+  rmSync(from, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
+}
+
+/**
+ * Opens the local (laptop-only) database.
+ *
+ * PGlite can be damaged if the server is killed in the middle of a write (closing
+ * the terminal window, the laptop shutting down). That data is only local test
+ * accounts, so instead of refusing to start we move the damaged folder aside
+ * (kept, not deleted) and start a fresh one. Production uses Neon, never this.
+ */
 async function openPglite(dataDir: string | null): Promise<Db> {
   const { PGlite } = await import('@electric-sql/pglite');
-  if (dataDir) mkdirSync(dataDir, { recursive: true });
-  const lite = dataDir ? new PGlite(dataDir) : new PGlite();
-  await lite.waitReady;
+  let lite: InstanceType<typeof PGlite>;
+  if (!dataDir) {
+    lite = new PGlite();
+    await lite.waitReady;
+  } else {
+    mkdirSync(dataDir, { recursive: true });
+    let failed: InstanceType<typeof PGlite> | null = null;
+    try {
+      failed = new PGlite(dataDir);
+      await failed.waitReady;
+      lite = failed;
+    } catch (error) {
+      // Let go of the files the failed attempt opened (Windows won't move open files).
+      await failed?.close().catch(() => undefined);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const brokenDir = `${dataDir}-damaged-${stamp}`;
+      await setAside(dataDir, brokenDir);
+      console.warn(
+        `\nDatabase: the local database in ${dataDir} was damaged (${(error as Error).message}).\n` +
+          `  This happens if the server is stopped in the middle of saving.\n` +
+          `  Moved it to ${brokenDir} and started a fresh one: local test accounts\n` +
+          `  need to be created again. You can delete the damaged folder.\n`,
+      );
+      mkdirSync(dataDir, { recursive: true });
+      lite = new PGlite(dataDir);
+      await lite.waitReady;
+    }
+  }
   return {
     query: async <Row>(sql: string, params: unknown[] = []) => {
       const result = await lite.query<Row>(sql, params);

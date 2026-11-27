@@ -3,7 +3,7 @@
  * picks the game and can mute, remove or hand over the host role. Everyone can
  * mark themselves ready, wave and celebrate.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   LOBBY_GAMES,
   KICK_COOLDOWN_MINUTES,
@@ -16,6 +16,9 @@ import { go } from '../navigation';
 import { Celebration } from '../components/Celebration';
 import { FireCircle, type CirclePlayer } from '../components/FireCircle';
 import { useLobby, type LobbyEvent } from '../lobby/useLobby';
+import { useSettings } from '../settings';
+import { VoicePanel } from '../voice/VoicePanel';
+import { useVoice } from '../voice/useVoice';
 import './lobby.css';
 
 interface Props {
@@ -32,6 +35,13 @@ export function LobbyPage({ user, onSignOut }: Props) {
   const me = players.find((p) => p.userId === user.id);
   const hostId = lobby.view?.hostUserId ?? null;
   const iCanManage = me ? canManageLobby(me, hostId) : false;
+  const voice = useVoice({ mutedByHost: me?.mutedByHost ?? false, myUserId: user.id });
+
+  // Removed from the lobby, or moved to another tab: leave voice here too.
+  const { leave: leaveVoice } = voice;
+  useEffect(() => {
+    if (lobby.status === 'kicked' || lobby.status === 'replaced') leaveVoice();
+  }, [lobby.status, leaveVoice]);
 
   // Latest emote per cousin, so their character waves or celebrates.
   const emoteByUser = useMemo(() => {
@@ -64,6 +74,7 @@ export function LobbyPage({ user, onSignOut }: Props) {
       ready: p.ready,
       connected: p.connected,
       isHost: p.isHost,
+      speaking: voice.speaking.has(p.userId),
       ...(emote ? { emote } : {}),
     };
   });
@@ -168,6 +179,8 @@ export function LobbyPage({ user, onSignOut }: Props) {
         </section>
 
         <aside className="lobby-side">
+          <VoicePanel voice={voice} />
+
           <p className="side-heading">
             {iCanManage ? 'Pick tonight’s game' : 'Tonight’s game'}
             {!iCanManage && <span className="side-note"> · the host picks</span>}
@@ -213,7 +226,7 @@ export function LobbyPage({ user, onSignOut }: Props) {
             </button>
           </div>
 
-          <WhoIsHere players={players} me={me} hostId={hostId} lobby={lobby} />
+          <WhoIsHere players={players} me={me} hostId={hostId} lobby={lobby} voice={voice} />
 
           <div className="lobby-account">
             <button className="btn btn-ghost btn-small" onClick={() => go('character')}>
@@ -235,12 +248,16 @@ function WhoIsHere({
   me,
   hostId,
   lobby,
+  voice,
 }: {
   players: LobbyPlayerView[];
   me: LobbyPlayerView | undefined;
   hostId: number | null;
   lobby: ReturnType<typeof useLobby>;
+  voice: ReturnType<typeof useVoice>;
 }) {
+  const settings = useSettings();
+  const voiceOn = voice.status === 'on' || voice.status === 'reconnecting';
   const readyCount = players.filter((p) => p.ready).length;
   return (
     <details className="who-is-here" open>
@@ -268,7 +285,24 @@ function WhoIsHere({
                 {p.ready && <span className="badge badge-ready">✓ Ready</span>}
                 {!p.connected && <span className="badge">Away</span>}
                 {p.mutedByHost && <span className="badge">🔇 Muted</span>}
+                {voice.speaking.has(p.userId) && (
+                  <span className="badge badge-ready">🗣 Talking</span>
+                )}
               </span>
+              {voiceOn && p.userId !== me?.userId && (
+                <label className="volume-row">
+                  <span aria-hidden="true">🔉</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={settings.volumes[String(p.userId)] ?? 1}
+                    onChange={(e) => voice.setVolume(p.userId, Number(e.target.value))}
+                    aria-label={`Volume for ${p.nickname}`}
+                  />
+                </label>
+              )}
               {(moderate || canPassHost) && (
                 <span className="who-actions">
                   {canPassHost && (

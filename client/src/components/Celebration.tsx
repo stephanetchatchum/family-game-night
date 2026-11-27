@@ -4,6 +4,7 @@
  * after the burst. Skipped entirely when the device asks for reduced motion.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
+import { getSettings } from '../settings';
 
 const COLORS = ['#f5c04a', '#ff7a5c', '#3fae7a', '#fdf1dc', '#4aa3df'];
 const PIECES = 36;
@@ -38,6 +39,7 @@ export function Celebration({ burstKey }: { burstKey: number }) {
   useEffect(() => {
     if (burstKey === 0) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (getSettings().lowData) return; // low data mode: no confetti
     const start = requestAnimationFrame(() => setPieces(makePieces(burstKey)));
     const clear = setTimeout(() => setPieces([]), LIFETIME_MS);
     return () => {

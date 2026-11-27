@@ -3,9 +3,9 @@
 Browser games for Big Mammy's grandchildren: link in, sign in, play, and talk by voice.
 No installs, no ads, no tracking, and you need the family code to get in.
 
-> **Status:** Phase 1, milestone 3. Family code, accounts, character creator and the
-> live family lobby (fire circle, ready, host tools, waves, reconnecting) work. Voice,
-> leaderboard, family guide, admin page and deployment come in the next milestones.
+> **Status:** Phase 1, milestone 4. Family code, accounts, character creator, the live
+> family lobby and voice chat (needs LiveKit keys in `.env`) are built. Leaderboard,
+> family guide, admin page and deployment come next.
 
 ## What's in this folder
 
@@ -56,6 +56,12 @@ phones will use the deployed site; we'll cover this in milestone 4.)
 Open the site at `http://localhost:5173` in one tab and `http://127.0.0.1:5173` in
 another (they count as different sites), or use a private/incognito window.
 
+**Voice chat:** create a free project at livekit.io, then put its URL, API key and API
+secret in `.env` (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) and restart.
+Phones only allow the microphone on **https** sites, so on your Wi-Fi (`http://`) phones
+can listen but not talk; laptops on `localhost` can talk. Full phone testing happens on
+the deployed site.
+
 ## Useful commands
 
 | Command             | What it does                                          |
@@ -78,6 +84,16 @@ another (they count as different sites), or use a private/incognito window.
   `ADMIN_SETUP_CODE` from `.env`. If it's empty, nobody can claim them.
 - **"Too many tries"**: the login or family-code limit kicked in. Wait 15 minutes, or
   restart the server (limits are kept in memory).
+- **"Database: the local database … was damaged"**: the server was stopped in the middle
+  of saving (closed terminal, laptop shut down). It moved the damaged copy aside and
+  started fresh, so local test accounts need to be created again. Stop the server with
+  **Ctrl+C** when you can: that closes the database properly.
+- **"Voice: mute failed: fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE…)"**: an antivirus
+  (e.g. Avast) or company network is inspecting HTTPS. The server scripts already use
+  `--use-system-ca` so Node trusts the same certificates as Windows; if you start the server
+  another way, add that option.
+- **Voice says "invalid token"**: the LiveKit API key and secret don't belong together.
+  Create a new key in LiveKit Cloud and copy both (one copy each, no quotes) into `.env`.
 - **`npm install` fails**: delete `node_modules` and `package-lock.json`, and run it again.
 - **Port 5173 already in use**: another `npm run dev` is still running. Close that terminal.
 

@@ -29,5 +29,8 @@ const db = await openDb(config);
 console.log(`Database: ${config.databaseUrl ? 'Postgres' : `PGlite in ${config.dataDir}`}`);
 
 const gameServer = createGameServer(config, db);
+// On Ctrl+C or a hosting restart, Colyseus closes the rooms first; then we close the
+// database properly so nothing is left half-written.
+gameServer.onShutdown(() => db.close());
 await gameServer.listen(config.port);
 console.log(`Game server ready on http://localhost:${config.port} (${config.env})`);

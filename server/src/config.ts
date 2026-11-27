@@ -48,6 +48,14 @@ const EnvSchema = z.object({
   // How many proxies sit in front of the server (Render has 1). Needed to see each
   // cousin's real IP address for login rate limits. Use 0 if there's no proxy.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
+  // Voice chat (LiveKit Cloud). All three are needed; without them voice is switched off.
+  LIVEKIT_URL: optionalNonEmpty(
+    z
+      .string()
+      .regex(/^wss?:\/\//, 'LIVEKIT_URL must start with wss:// (e.g. wss://xyz.livekit.cloud).'),
+  ),
+  LIVEKIT_API_KEY: optionalNonEmpty(z.string()),
+  LIVEKIT_API_SECRET: optionalNonEmpty(z.string()),
 });
 
 export interface Config {
@@ -62,6 +70,8 @@ export interface Config {
   /** PGlite folder, or null to keep the database in memory (tests). */
   dataDir: string | null;
   trustProxy: number;
+  /** Null when voice isn't configured. */
+  livekit: { url: string; apiKey: string; apiSecret: string } | null;
 }
 
 /** Turn raw environment variables into a checked Config, or throw a readable error. */
@@ -84,5 +94,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: parsed.DATABASE_URL ?? null,
     dataDir: parsed.NODE_ENV === 'test' ? null : parsed.DATA_DIR,
     trustProxy: parsed.TRUST_PROXY,
+    livekit:
+      parsed.LIVEKIT_URL && parsed.LIVEKIT_API_KEY && parsed.LIVEKIT_API_SECRET
+        ? {
+            url: parsed.LIVEKIT_URL,
+            apiKey: parsed.LIVEKIT_API_KEY,
+            apiSecret: parsed.LIVEKIT_API_SECRET,
+          }
+        : null,
   };
 }
