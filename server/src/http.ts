@@ -8,6 +8,8 @@ import { accountRoutes, sendError } from './accounts/routes.js';
 import type { Config } from './config.js';
 import type { Db } from './db/db.js';
 import { SERVER_VERSION } from './version.js';
+import { devRoutes } from './leaderboard/devRoutes.js';
+import { leaderboardRoutes } from './leaderboard/leaderboardRoutes.js';
 import { voiceRoutes } from './voice/voiceRoutes.js';
 import { disabledVoice, type VoiceService } from './voice/voiceService.js';
 
@@ -65,6 +67,9 @@ export function registerHttpRoutes(
 
   app.use('/api', accountRoutes(config, db));
   app.use('/api', voiceRoutes(db, voice));
+  app.use('/api', leaderboardRoutes(db));
+  // Pretend games for trying the leaderboard locally. Never on the real site.
+  if (config.env === 'development' && !config.databaseUrl) app.use('/api', devRoutes(db));
 
   app.use('/api', (_req: Request, res: Response) => {
     sendError(res, 404, 'bad_request', 'Not found.');

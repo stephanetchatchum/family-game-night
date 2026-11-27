@@ -13,3 +13,4 @@ export * from './character.js';
 export * from './lobby.js';
 export * from './lobbyRules.js';
 export * from './voice.js';
+export * from './scoring.js';

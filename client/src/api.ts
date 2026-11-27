@@ -14,6 +14,7 @@ import type {
   PublicUser,
   SignupRequest,
   VoiceTokenResponse,
+  LeaderboardResponse,
 } from '@fgn/shared';
 import { SERVER_URL } from './config';
 
@@ -122,4 +123,10 @@ export const api = {
 
   /** A pass to join the lobby's voice chat (only works while in the lobby). */
   voiceToken: () => request<VoiceTokenResponse>('POST', '/voice/token'),
+
+  leaderboard: (scope: 'month' | 'all') =>
+    request<LeaderboardResponse>('GET', `/leaderboard?scope=${scope}`),
+
+  /** Local development only: add pretend games to the leaderboard. */
+  demoGames: () => request<{ ok: true }>('POST', '/dev/demo-games'),
 };

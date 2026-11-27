@@ -40,6 +40,26 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX sessions_user_id_idx ON sessions(user_id);
     `,
   },
+  {
+    id: 2,
+    name: 'leaderboard points',
+    sql: `
+      -- One row per award: "Bih got 10 points for a Check Game win".
+      CREATE TABLE points (
+        id          SERIAL PRIMARY KEY,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        game_id     TEXT NOT NULL,              -- 'check', 'hide', 'werewolf'
+        reason      TEXT NOT NULL,              -- PointsReason in shared/src/scoring.ts
+        points      INTEGER NOT NULL,
+        season      TEXT NOT NULL,              -- month, e.g. '2026-11'
+        match_id    TEXT,                       -- groups the awards of one game
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        cleared_at  TIMESTAMPTZ                 -- set by an admin's monthly reset (kept, not deleted)
+      );
+      CREATE INDEX points_season_idx ON points(season);
+      CREATE INDEX points_user_idx ON points(user_id);
+    `,
+  },
 ];
 
 export async function runMigrations(db: Db): Promise<void> {

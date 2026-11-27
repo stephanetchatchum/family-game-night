@@ -22,6 +22,10 @@ const CharacterPage = lazy(() =>
   import('./pages/CharacterPage').then((m) => ({ default: m.CharacterPage })),
 );
 const LobbyPage = lazy(() => import('./pages/LobbyPage').then((m) => ({ default: m.LobbyPage })));
+const LeaderboardPage = lazy(() =>
+  import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })),
+);
+const GuidePage = lazy(() => import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })));
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash);
@@ -74,7 +78,8 @@ export function App() {
   }
 
   // Route guards: send people to the right place for their sign-in state.
-  if ((screen === 'lobby' || screen === 'character') && !user) {
+  const signedInOnly: Screen[] = ['lobby', 'character', 'leaderboard', 'guide'];
+  if (signedInOnly.includes(screen) && !user) {
     return <Redirect to={getFamilyCode() ? 'join' : 'landing'} />;
   }
   if ((screen === 'landing' || screen === 'join') && user) {
@@ -97,6 +102,18 @@ export function App() {
               go('lobby');
             }}
           />
+        </Suspense>
+      );
+    case 'leaderboard':
+      return (
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <LeaderboardPage user={user!} />
+        </Suspense>
+      );
+    case 'guide':
+      return (
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <GuidePage />
         </Suspense>
       );
     case 'lobby':

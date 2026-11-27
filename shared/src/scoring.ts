@@ -1,0 +1,137 @@
+/**
+ * Leaderboard points and fun titles.
+ *
+ * The aim is bonding, not competition: everyone who plays a game to the end gets
+ * participation points, so quiet or newer cousins still climb the board. Winning
+ * adds a bit more on top.
+ */
+
+/** Why points were given. Stored with every award, so titles can be worked out later. */
+export type PointsReason =
+  | 'played' // took part until the end
+  | 'win' // won the game / round
+  | 'place' // finished 2nd or 3rd
+  | 'champion' // won an elimination tournament
+  | 'wolf_win' // Werewolf: won as a werewolf (later)
+  | 'last_hider'; // Hide and Seek: last one found (later)
+
+export interface PointsAward {
+  userId: number;
+  points: number;
+  reason: PointsReason;
+}
+
+export const POINTS = {
+  played: 3,
+  win: 10,
+  second: 6,
+  third: 4,
+  championBonus: 8,
+} as const;
+
+/**
+ * Check Game points for one finished round.
+ * @param finishOrder user ids in the order they emptied their hands (winner first);
+ *   the cousin left holding cards is last.
+ * @param elimination true for the final round of an elimination tournament, where the
+ *   winner is the champion and gets a bonus.
+ */
+export function checkGamePoints(finishOrder: number[], elimination = false): PointsAward[] {
+  const awards: PointsAward[] = finishOrder.map((userId) => ({
+    userId,
+    points: POINTS.played,
+    reason: 'played',
+  }));
+  const [first, second, third] = finishOrder;
+  if (first !== undefined) awards.push({ userId: first, points: POINTS.win, reason: 'win' });
+  // Places only make sense with enough players: in a 2-player game, 2nd is simply last.
+  if (second !== undefined && finishOrder.length >= 3) {
+    awards.push({ userId: second, points: POINTS.second, reason: 'place' });
+  }
+  if (third !== undefined && finishOrder.length >= 4) {
+    awards.push({ userId: third, points: POINTS.third, reason: 'place' });
+  }
+  if (elimination && first !== undefined) {
+    awards.push({ userId: first, points: POINTS.championBonus, reason: 'champion' });
+  }
+  return awards;
+}
+
+export interface TitleDefinition {
+  id: string;
+  label: string;
+  icon: string;
+  /** Plain explanation shown in the guide and on hover. */
+  description: string;
+  game: string | null; // null = any game
+  reason: PointsReason;
+}
+
+/** Each month, the cousin with the most of `reason` (in `game`) earns the title. */
+export const TITLES: readonly TitleDefinition[] = [
+  {
+    id: 'check-champion',
+    label: 'Check Champion',
+    icon: '🃏',
+    description: 'Most Check Game wins this month',
+    game: 'check',
+    reason: 'win',
+  },
+  {
+    id: 'best-liar',
+    label: 'Best Liar',
+    icon: '🐺',
+    description: 'Most Werewolf wins as a werewolf this month',
+    game: 'werewolf',
+    reason: 'wolf_win',
+  },
+  {
+    id: 'master-hider',
+    label: 'Master Hider',
+    icon: '🙈',
+    description: 'Most times the last one found in Hide and Seek this month',
+    game: 'hide',
+    reason: 'last_hider',
+  },
+  {
+    id: 'always-at-the-fire',
+    label: 'Always at the Fire',
+    icon: '🔥',
+    description: 'Played the most games this month',
+    game: null,
+    reason: 'played',
+  },
+];
+
+/** Monthly season key, e.g. "2026-11". Uses UTC so every country agrees. */
+export function seasonOf(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** "2026-11" -> "November 2026". */
+export function seasonLabel(season: string): string {
+  const [year, month] = season.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, 1)).toLocaleDateString('en', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** GET /api/leaderboard?scope=month|all */
+export interface LeaderboardRow {
+  rank: number;
+  userId: number;
+  nickname: string;
+  appearance: import('./character.js').CharacterAppearance;
+  points: number;
+  gamesPlayed: number;
+  /** Title ids (see TITLES) this cousin holds this month. */
+  titles: string[];
+}
+
+export interface LeaderboardResponse {
+  scope: 'month' | 'all';
+  season: string;
+  rows: LeaderboardRow[];
+}

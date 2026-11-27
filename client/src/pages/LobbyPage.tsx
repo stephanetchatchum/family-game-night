@@ -147,6 +147,20 @@ export function LobbyPage({ user, onSignOut }: Props) {
         <b className="lobby-title">Big Mammy&apos;s Game Night</b>
         <span className="chip">🔥 {players.length}</span>
         {user.isAdmin && <span className="chip chip-admin">Admin</span>}
+        <button
+          className="btn btn-ghost btn-small lobby-nav"
+          onClick={() => go('leaderboard')}
+          aria-label="Leaderboard"
+        >
+          🏆
+        </button>
+        <button
+          className="btn btn-ghost btn-small lobby-nav"
+          onClick={() => go('guide')}
+          aria-label="Family guide"
+        >
+          📖
+        </button>
         <button className="btn btn-ghost btn-small lobby-invite" onClick={invite}>
           Invite
         </button>
