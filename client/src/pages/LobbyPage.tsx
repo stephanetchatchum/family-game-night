@@ -20,6 +20,7 @@ import { useSettings } from '../settings';
 import { VoicePanel } from '../voice/VoicePanel';
 import { useVoice } from '../voice/useVoice';
 import { CheckSetup } from '../check/CheckSetup';
+import { ChatPanel } from '../lobby/ChatPanel';
 import './lobby.css';
 
 // The card table loads only when a game starts.
@@ -268,6 +269,16 @@ export function LobbyPage({ user, onSignOut }: Props) {
               🎉 Celebrate
             </button>
           </div>
+
+          <ChatPanel
+            messages={lobby.chat}
+            myId={user.id}
+            canModerate={iCanManage}
+            muted={me?.mutedByHost ?? false}
+            onSend={lobby.sendChat}
+            onDelete={lobby.deleteChat}
+            onReport={lobby.reportChat}
+          />
 
           <WhoIsHere players={players} me={me} hostId={hostId} lobby={lobby} voice={voice} />
 

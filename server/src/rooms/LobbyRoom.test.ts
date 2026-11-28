@@ -337,3 +337,101 @@ describe('which websites may call the server', () => {
     ).toBeNull();
   });
 });
+
+describe('chat', () => {
+  type Msg = { id: number; userId: number; text: string };
+  function listen(room: Room) {
+    const seen = { messages: [] as Msg[], notices: [] as string[], deleted: [] as number[] };
+    room.onMessage(LOBBY_RECEIVE.chatHistory, (list: Msg[]) => (seen.messages = [...list]));
+    room.onMessage(LOBBY_RECEIVE.chatMessage, (m: Msg) => seen.messages.push(m));
+    room.onMessage(LOBBY_RECEIVE.chatDeleted, (d: { id: number }) => {
+      seen.deleted.push(d.id);
+      seen.messages = seen.messages.filter((m) => m.id !== d.id);
+    });
+    room.onMessage(LOBBY_RECEIVE.notice, (n: { text: string }) => seen.notices.push(n.text));
+    room.send(LOBBY_SEND.chatSync);
+    return seen;
+  }
+
+  it('shares messages with everyone, cleaned and capped at 300 characters', async () => {
+    const a = await makeCousin();
+    const b = await makeCousin();
+    const roomA = await join(a.token);
+    const roomB = await join(b.token);
+    const seenB = listen(roomB);
+    roomA.send(LOBBY_SEND.chat, { text: '  hello cousins  ' });
+    roomA.send(LOBBY_SEND.chat, { text: 'x'.repeat(400) });
+    roomA.send(LOBBY_SEND.chat, { text: '   ' }); // empty: ignored
+    await until(() => seenB.messages.length === 2);
+    expect(seenB.messages[0]!.text).toBe('hello cousins');
+    expect(seenB.messages[1]!.text).toHaveLength(300);
+  });
+
+  it('shows recent messages to someone who arrives later', async () => {
+    const a = await makeCousin();
+    const roomA = await join(a.token);
+    roomA.send(LOBBY_SEND.chat, { text: 'anyone here?' });
+    await until(() => true, 150);
+    const b = await makeCousin();
+    const seenB = listen(await join(b.token));
+    await until(() => seenB.messages.some((m) => m.text === 'anyone here?'));
+  });
+
+  it('slows down floods', async () => {
+    const a = await makeCousin();
+    const roomA = await join(a.token);
+    const seenA = listen(roomA);
+    for (let i = 0; i < 8; i++) roomA.send(LOBBY_SEND.chat, { text: `spam ${i}` });
+    await until(() => seenA.notices.some((n) => /slow down/i.test(n)));
+    expect(seenA.messages.filter((m) => m.text.startsWith('spam')).length).toBe(5);
+  });
+
+  it('does not let a muted cousin chat', async () => {
+    const host = await makeCousin();
+    const cousin = await makeCousin();
+    const roomHost = await join(host.token);
+    const roomCousin = await join(cousin.token);
+    const seenCousin = listen(roomCousin);
+    await until(() => player(roomHost, cousin.id) !== undefined);
+    roomHost.send(LOBBY_SEND.mute, { userId: cousin.id, muted: true });
+    await until(() => player(roomCousin, cousin.id)?.mutedByHost === true);
+    roomCousin.send(LOBBY_SEND.chat, { text: 'can I talk?' });
+    await until(() => seenCousin.notices.some((n) => /muted/i.test(n)));
+    expect(seenCousin.messages.some((m) => m.text === 'can I talk?')).toBe(false);
+  });
+
+  it('lets the host delete any message, but cousins only their own', async () => {
+    const host = await makeCousin();
+    const cousin = await makeCousin();
+    const roomHost = await join(host.token);
+    const roomCousin = await join(cousin.token);
+    const seenHost = listen(roomHost);
+    roomHost.send(LOBBY_SEND.chat, { text: 'from the host' });
+    roomCousin.send(LOBBY_SEND.chat, { text: 'oops' });
+    await until(() => seenHost.messages.length === 2);
+    const hostMsg = seenHost.messages.find((m) => m.text === 'from the host')!;
+    const cousinMsg = seenHost.messages.find((m) => m.text === 'oops')!;
+
+    roomCousin.send(LOBBY_SEND.chatDelete, { id: hostMsg.id }); // not allowed
+    roomHost.send(LOBBY_SEND.chatDelete, { id: cousinMsg.id }); // allowed
+    await until(() => seenHost.deleted.includes(cousinMsg.id));
+    expect(seenHost.messages.some((m) => m.id === hostMsg.id)).toBe(true);
+  });
+
+  it('saves reports for the admins, with a copy of the message', async () => {
+    const a = await makeCousin();
+    const b = await makeCousin();
+    const roomA = await join(a.token);
+    const roomB = await join(b.token);
+    const seenB = listen(roomB);
+    roomA.send(LOBBY_SEND.chat, { text: 'something unkind' });
+    await until(() => seenB.messages.length === 1);
+    roomB.send(LOBBY_SEND.chatReport, { id: seenB.messages[0]!.id });
+    await until(() => seenB.notices.some((n) => /admins/i.test(n)));
+    const { rows } = await db.query<{ reported_user_id: number; message_text: string }>(
+      'SELECT reported_user_id, message_text FROM reports WHERE reporter_id = $1',
+      [b.id],
+    );
+    expect(rows).toEqual([{ reported_user_id: a.id, message_text: 'something unkind' }]);
+  });
+});

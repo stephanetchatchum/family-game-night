@@ -48,6 +48,15 @@ export interface AdminLogEntry {
   createdAt: string;
 }
 
+/** Admin page: a reported chat message waiting for an admin to look. */
+export interface ChatReport {
+  id: number;
+  reporter: string | null;
+  reported: string | null;
+  text: string;
+  createdAt: string;
+}
+
 /** POST /api/admin/users/:id/reset-password */
 export interface ResetPasswordResponse {
   /** Shown once to the admin, who sends it privately. The cousin must change it. */

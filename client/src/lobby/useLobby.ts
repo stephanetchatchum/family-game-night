@@ -15,6 +15,7 @@ import {
   LOBBY_SEND,
   ROOM_NAMES,
   sanitizeAppearance,
+  type ChatMessage,
   type CheckSettings,
   type DropPolicy,
   type Emote,
@@ -94,6 +95,7 @@ export function useLobby() {
   const [refused, setRefused] = useState(false);
   const [kickedBy, setKickedBy] = useState<string | null>(null);
   const [events, setEvents] = useState<LobbyEvent[]>([]);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   /** Bump to (re)join from scratch. */
   const [attempt, setAttempt] = useState(0);
   const roomRef = useRef<Room | null>(null);
@@ -163,6 +165,14 @@ export function useLobby() {
       room.onMessage(LOBBY_RECEIVE.emote, (msg: { userId: number; kind: Emote }) =>
         pushEvent({ type: 'emote', userId: msg.userId, kind: msg.kind }),
       );
+      room.onMessage(LOBBY_RECEIVE.chatHistory, (list: ChatMessage[]) => setChat(list));
+      room.onMessage(LOBBY_RECEIVE.chatMessage, (m: ChatMessage) =>
+        setChat((old) => [...old.filter((x) => x.id !== m.id), m].slice(-50)),
+      );
+      room.onMessage(LOBBY_RECEIVE.chatDeleted, (d: { id: number }) =>
+        setChat((old) => old.filter((x) => x.id !== d.id)),
+      );
+      room.send(LOBBY_SEND.chatSync); // now listening: ask for recent chat
       room.onMessage(LOBBY_RECEIVE.notice, (msg: { text: string }) =>
         pushEvent({ type: 'notice', text: msg.text }),
       );
@@ -222,6 +232,7 @@ export function useLobby() {
     refused,
     kickedBy,
     events,
+    chat,
     rejoin: () => {
       updateStatus('connecting');
       setAttempt((n) => n + 1);
@@ -232,6 +243,9 @@ export function useLobby() {
     mute: (userId: number, muted: boolean) => send(LOBBY_SEND.mute, { userId, muted }),
     makeHost: (userId: number) => send(LOBBY_SEND.makeHost, { userId }),
     emote: (kind: Emote) => send(LOBBY_SEND.emote, { kind }),
+    sendChat: (text: string) => send(LOBBY_SEND.chat, { text }),
+    deleteChat: (id: number) => send(LOBBY_SEND.chatDelete, { id }),
+    reportChat: (id: number) => send(LOBBY_SEND.chatReport, { id }),
     startCheck: (settings: CheckSettings, dropPolicy: DropPolicy) =>
       send(LOBBY_SEND.startCheck, { settings, dropPolicy }),
   };

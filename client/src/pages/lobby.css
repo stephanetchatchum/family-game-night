@@ -397,3 +397,91 @@
   height: 22px;
   accent-color: var(--sun);
 }
+
+/* ---------- chat ---------- */
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  background: var(--night-2);
+  border: 1.5px solid rgba(253, 241, 220, 0.12);
+}
+.chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat-empty {
+  margin: auto;
+  color: var(--cream-muted);
+  font-size: 0.9rem;
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.chat-msg.is-mine {
+  align-items: flex-end;
+}
+.chat-bubble {
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 14px 14px 14px 4px;
+  font: inherit;
+  text-align: left;
+  color: var(--cream);
+  background: var(--night-3);
+  cursor: pointer;
+}
+.chat-msg.is-mine .chat-bubble {
+  border-radius: 14px 14px 4px 14px;
+  color: var(--ink);
+  background: var(--sun);
+}
+.chat-name {
+  font-size: 0.75rem;
+  color: var(--sun);
+}
+.chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+}
+.chat-time {
+  align-self: flex-end;
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+.chat-actions {
+  display: flex;
+  gap: 6px;
+}
+.chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid rgba(253, 241, 220, 0.1);
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 1rem; /* 16px: no zoom-on-focus on iPhone */
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 2px solid rgba(253, 241, 220, 0.3);
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.25);
+}

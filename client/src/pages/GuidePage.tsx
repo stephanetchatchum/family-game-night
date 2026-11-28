@@ -95,6 +95,11 @@ export function GuidePage() {
           <li>
             Bad connection? Your seat is saved for a minute and the site reconnects by itself.
           </li>
+          <li>
+            <b>Chat</b> is for the fire circle only (games use voice). Only the last 50 messages are
+            kept, and nothing is saved. Tap a message to delete your own, or to <b>report</b>{' '}
+            something unkind to the admins.
+          </li>
         </ul>
       </Section>
 

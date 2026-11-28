@@ -17,7 +17,13 @@ import { schema, t, type SchemaType } from '@colyseus/schema';
 import { z } from 'zod';
 import {
   DEFAULT_GAME_ID,
+  CHAT_BURST,
+  CHAT_HISTORY,
+  CHAT_MAX_LENGTH,
+  CHAT_WINDOW_MS,
   EMOTES,
+  cleanChatText,
+  type ChatMessage,
   KICK_COOLDOWN_MINUTES,
   LOBBY_CLOSE,
   LOBBY_GAMES,
@@ -112,6 +118,8 @@ const readyBody = z.object({ ready: z.boolean() });
 const gameBody = z.object({ gameId: z.string().max(40) });
 const muteBody = z.object({ userId: z.number().int().positive(), muted: z.boolean() });
 const emoteBody = z.object({ kind: z.enum(EMOTES) });
+const chatBody = z.object({ text: z.string().max(CHAT_MAX_LENGTH * 2) });
+const chatIdBody = z.object({ id: z.number().int().positive() });
 const startCheckBody = z.object({
   settings: z.unknown().optional(),
   dropPolicy: z.enum(['bot', 'auto-draw']).optional(),
@@ -129,6 +137,10 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
   /** Which connection currently "owns" each player (userId -> sessionId). */
   private sessionOf = new Map<number, string>();
   private lastEmoteAt = new Map<number, number>();
+  /** Recent chat, in memory only (never saved). */
+  private chat: ChatMessage[] = [];
+  private nextChatId = 1;
+  private chatTimes = new Map<number, number[]>();
   /** Muted by the host: remembered even if they leave and come back, until unmuted. */
   private hostMuted = new Set<number>();
 
@@ -219,6 +231,75 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       }
     });
 
+    // ---------------------------------------------------------------- chat
+    this.onMessage(LOBBY_SEND.chat, chatBody, (client, { text }) => {
+      const player = this.playerFor(client);
+      if (!player) return;
+      if (player.mutedByHost) {
+        client.send(LOBBY_RECEIVE.notice, {
+          text: "The host muted you, so you can't chat right now.",
+        });
+        return;
+      }
+      const clean = cleanChatText(text).slice(0, CHAT_MAX_LENGTH);
+      if (!clean) return;
+      // Slow down floods: at most CHAT_BURST messages per CHAT_WINDOW_MS.
+      const now = Date.now();
+      const recent = (this.chatTimes.get(player.userId) ?? []).filter(
+        (t) => now - t < CHAT_WINDOW_MS,
+      );
+      if (recent.length >= CHAT_BURST) {
+        client.send(LOBBY_RECEIVE.notice, { text: 'Slow down a little 🙂' });
+        return;
+      }
+      this.chatTimes.set(player.userId, [...recent, now]);
+      const message: ChatMessage = {
+        id: this.nextChatId++,
+        userId: player.userId,
+        nickname: player.nickname,
+        text: clean,
+        at: now,
+      };
+      this.chat = [...this.chat, message].slice(-CHAT_HISTORY);
+      this.broadcast(LOBBY_RECEIVE.chatMessage, message);
+    });
+
+    // Messages sent during onJoin can arrive before the browser listens, so it asks.
+    this.onMessage(LOBBY_SEND.chatSync, z.unknown(), (client) => {
+      if (this.playerFor(client)) client.send(LOBBY_RECEIVE.chatHistory, this.chat);
+    });
+
+    // Delete: your own message, or anyone's if you're the host or an admin.
+    this.onMessage(LOBBY_SEND.chatDelete, chatIdBody, (client, { id }) => {
+      const actor = this.playerFor(client);
+      const message = this.chat.find((m) => m.id === id);
+      if (!actor || !message) return;
+      if (message.userId !== actor.userId && !canManageLobby(actor, this.hostId())) return;
+      this.chat = this.chat.filter((m) => m.id !== id);
+      this.broadcast(LOBBY_RECEIVE.chatDeleted, { id });
+    });
+
+    // Report: saved for the admins (with a copy of the text, since chat isn't saved).
+    this.onMessage(LOBBY_SEND.chatReport, chatIdBody, async (client, { id }) => {
+      const reporter = this.playerFor(client);
+      const message = this.chat.find((m) => m.id === id);
+      const db = lobbyServices.db;
+      if (!reporter || !message || !db || message.userId === reporter.userId) return;
+      await db.query(
+        'INSERT INTO reports (reporter_id, reported_user_id, message_text) VALUES ($1, $2, $3)',
+        [reporter.userId, message.userId, message.text],
+      );
+      client.send(LOBBY_RECEIVE.notice, { text: 'Thanks. The admins will have a look.' });
+      // Let any admin at the fire know straight away.
+      for (const other of this.clients) {
+        if (other.auth?.isAdmin && other.sessionId !== client.sessionId) {
+          other.send(LOBBY_RECEIVE.notice, {
+            text: 'A chat message was reported (see the admin page).',
+          });
+        }
+      }
+    });
+
     // Waves and celebrations: just for fun. At most one per second per cousin.
     this.onMessage(LOBBY_SEND.emote, emoteBody, (client, { kind }) => {
       const player = this.playerFor(client);
@@ -285,6 +366,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
     }
     this.sessionOf.set(user.id, client.sessionId);
     if (!this.hostId()) this.state.hostUserId = user.id; // first one in hosts
+    client.send(LOBBY_RECEIVE.chatHistory, this.chat);
   }
 
   /** Connection lost (bad network, tab asleep, phone call): hold the seat for a while. */

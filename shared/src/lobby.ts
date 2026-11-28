@@ -32,6 +32,10 @@ export const LOBBY_SEND = {
   makeHost: 'makeHost', // { userId: number }                  host or admin
   emote: 'emote', // { kind: Emote }
   startCheck: 'startCheck', // { settings, dropPolicy }  host or admin: seat ready cousins at tables
+  chat: 'chat', // { text: string }
+  chatDelete: 'chatDelete', // { id: number }   your own message, or host/admin
+  chatReport: 'chatReport', // { id: number }   tell the admins about a message
+  chatSync: 'chatSync', // "I'm listening": answered with chatHistory
 } as const;
 
 /** Messages the lobby sends to browsers. */
@@ -40,7 +44,53 @@ export const LOBBY_RECEIVE = {
   notice: 'notice', // { text: string }  e.g. "Andin is now the host"
   kicked: 'kicked', // { by: string }   sent just before removing you
   tableStarted: 'tableStarted', // { roomId: string, playerIds: number[] }
+  chatHistory: 'chatHistory', // ChatMessage[]  (sent when you arrive)
+  chatMessage: 'chatMessage', // ChatMessage
+  chatDeleted: 'chatDeleted', // { id: number }
 } as const;
+
+/**
+ * Lobby chat. Kept small and safe for ages 13+: lobby only (games use voice), only the
+ * last CHAT_HISTORY messages kept, in server memory only (nothing saved), the host and
+ * admins can delete any message, a host mute also mutes chat, and anyone can report a
+ * message to the admins.
+ */
+export const CHAT_MAX_LENGTH = 300;
+export const CHAT_HISTORY = 50;
+/** At most this many messages per cousin in CHAT_WINDOW_MS. */
+export const CHAT_BURST = 5;
+export const CHAT_WINDOW_MS = 10_000;
+
+export interface ChatMessage {
+  id: number;
+  userId: number;
+  nickname: string;
+  text: string;
+  /** ms timestamp */
+  at: number;
+}
+
+/** Trim, collapse runs of blank lines, strip invisible control characters. */
+/** Code points of invisible characters we strip: controls, zero-width and text-direction tricks. */
+const INVISIBLE_RANGES: [number, number][] = [
+  [0x00, 0x08],
+  [0x0b, 0x1f],
+  [0x7f, 0x7f],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2066, 0x2069],
+];
+const INVISIBLE = new RegExp(
+  `[${INVISIBLE_RANGES.map(([a, b]) => `${String.fromCharCode(a)}-${String.fromCharCode(b)}`).join('')}]`,
+  'g',
+);
+
+export function cleanChatText(raw: string): string {
+  return raw
+    .replace(INVISIBLE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 export const EMOTES = ['wave', 'celebrate'] as const;
 export type Emote = (typeof EMOTES)[number];

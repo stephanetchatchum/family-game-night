@@ -84,6 +84,23 @@ const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 4,
+    name: 'chat reports',
+    sql: `
+      -- A cousin reported a chat message to the admins. The message text is copied here
+      -- because chat itself is never saved.
+      CREATE TABLE reports (
+        id               SERIAL PRIMARY KEY,
+        reporter_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        reported_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        message_text     TEXT NOT NULL,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        resolved_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        resolved_at      TIMESTAMPTZ
+      );
+    `,
+  },
 ];
 
 export async function runMigrations(db: Db): Promise<void> {

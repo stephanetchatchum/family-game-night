@@ -4,7 +4,7 @@
  * The server checks admin rights on every request; this page is just the buttons.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { AdminLogEntry, AdminUser } from '@fgn/shared';
+import type { AdminLogEntry, AdminUser, ChatReport } from '@fgn/shared';
 import { ApiRequestError, api, rememberFamilyCode } from '../api';
 import { go } from '../navigation';
 import './leaderboard.css';
@@ -26,6 +26,7 @@ function timeAgo(iso: string | null): string {
 export function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [log, setLog] = useState<AdminLogEntry[]>([]);
+  const [reports, setReports] = useState<ChatReport[]>([]);
   const [code, setCode] = useState('');
   const [newCode, setNewCode] = useState('');
   const [filter, setFilter] = useState('');
@@ -39,8 +40,9 @@ export function AdminPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.admin.users(), api.admin.log(), api.admin.familyCode()])
-      .then(([u, l, c]) => {
+    Promise.all([api.admin.users(), api.admin.log(), api.admin.familyCode(), api.admin.reports()])
+      .then(([u, l, c, r]) => {
+        setReports(r);
         if (cancelled) return;
         setUsers(u);
         setLog(l);
@@ -142,6 +144,38 @@ export function AdminPage() {
               Done
             </button>
           </div>
+        </section>
+      )}
+
+      {reports.length > 0 && (
+        <section className="admin-card admin-reset">
+          <h2>Reported chat messages ({reports.length})</h2>
+          <ul className="admin-log">
+            {reports.map((rep) => (
+              <li key={rep.id}>
+                <b>{rep.reported ?? 'Someone'}</b> wrote: “{rep.text}”
+                <br />
+                <small>
+                  Reported by {rep.reporter ?? 'someone'} · {timeAgo(rep.createdAt)}
+                </small>{' '}
+                <button
+                  className="btn btn-ghost btn-tiny"
+                  onClick={() =>
+                    void api.admin
+                      .resolveReport(rep.id)
+                      .then(refresh)
+                      .catch((err: unknown) => setError(message(err)))
+                  }
+                >
+                  Done
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="board-note">
+            Talk to them kindly, mute them in the lobby, or remove them if it keeps happening (one
+            reminder, then removal, as in the group rules).
+          </p>
         </section>
       )}
 

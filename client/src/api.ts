@@ -16,6 +16,7 @@ import type {
   VoiceTokenResponse,
   LeaderboardResponse,
   AdminLogEntry,
+  ChatReport,
   AdminUser,
   ResetPasswordResponse,
 } from '@fgn/shared';
@@ -150,6 +151,9 @@ export const api = {
       (await request<{ familyCode: string }>('PUT', '/admin/family-code', { familyCode }))
         .familyCode,
     log: async () => (await request<{ entries: AdminLogEntry[] }>('GET', '/admin/log')).entries,
+    reports: async () =>
+      (await request<{ reports: ChatReport[] }>('GET', '/admin/reports')).reports,
+    resolveReport: (id: number) => request<{ ok: true }>('POST', `/admin/reports/${id}/resolve`),
   },
 
   /** Local development only: add pretend games to the leaderboard. */

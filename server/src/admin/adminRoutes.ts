@@ -11,7 +11,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { AdminLogEntry, ResetPasswordResponse } from '@fgn/shared';
+import type { AdminLogEntry, ChatReport, ResetPasswordResponse } from '@fgn/shared';
 import { hashPassword } from '../accounts/passwords.js';
 import { makeRequireUser, sendError } from '../accounts/routes.js';
 import { deleteAllSessions } from '../accounts/sessions.js';
@@ -85,6 +85,42 @@ export function adminRoutes(db: Db, codeStore: FamilyCode): Router {
     // The code itself isn't logged: the log is for "who did what", not for secrets.
     await logAction(db, req.user!.id, 'changed the family code');
     res.json({ familyCode: await codeStore.current() });
+  });
+
+  router.get('/admin/reports', async (_req, res) => {
+    const { rows } = await db.query<{
+      id: number;
+      reporter: string | null;
+      reported: string | null;
+      message_text: string;
+      created_at: Date;
+    }>(
+      `SELECT r.id, a.nickname AS reporter, b.nickname AS reported, r.message_text, r.created_at
+       FROM reports r
+       LEFT JOIN users a ON a.id = r.reporter_id
+       LEFT JOIN users b ON b.id = r.reported_user_id
+       WHERE r.resolved_at IS NULL
+       ORDER BY r.id DESC LIMIT 50`,
+    );
+    const reports: ChatReport[] = rows.map((r) => ({
+      id: r.id,
+      reporter: r.reporter,
+      reported: r.reported,
+      text: r.message_text,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+    res.json({ reports });
+  });
+
+  router.post('/admin/reports/:id/resolve', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return sendError(res, 400, 'bad_request', 'Unknown report.');
+    await db.query('UPDATE reports SET resolved_at = now(), resolved_by = $2 WHERE id = $1', [
+      id,
+      req.user!.id,
+    ]);
+    await logAction(db, req.user!.id, 'resolved a chat report', `#${id}`);
+    res.json({ ok: true });
   });
 
   router.get('/admin/log', async (_req, res) => {
