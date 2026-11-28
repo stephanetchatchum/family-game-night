@@ -48,6 +48,7 @@ interface RawPlayer {
   connected: boolean;
   mutedByHost: boolean;
   joinedAt: number;
+  tableId?: string;
 }
 interface RawState {
   players: Record<string, RawPlayer>;
@@ -77,6 +78,7 @@ function toView(state: { toJSON(): unknown }): LobbyView {
       connected: p.connected,
       mutedByHost: p.mutedByHost,
       joinedAt: p.joinedAt,
+      tableId: p.tableId ?? '',
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
   return { players, hostUserId: raw.hostUserId || null, selectedGame: raw.selectedGame };

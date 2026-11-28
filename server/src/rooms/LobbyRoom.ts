@@ -12,7 +12,7 @@
  * ready state and all. Opening the lobby in a second tab moves you there and
  * closes the first one.
  */
-import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
+import { Room, ServerError, matchMaker, type AuthContext, type Client } from '@colyseus/core';
 import { schema, t, type SchemaType } from '@colyseus/schema';
 import { z } from 'zod';
 import {
@@ -25,7 +25,11 @@ import {
   LOBBY_RECEIVE,
   LOBBY_SEND,
   RECONNECT_GRACE_SECONDS,
+  CHECK_ROOM,
+  MAX_PLAYERS,
   canManageLobby,
+  sanitizeAppearance,
+  sanitizeCheckSettings,
   canModerate,
   pickNextHost,
   type PublicUser,
@@ -34,6 +38,7 @@ import { userForToken } from '../accounts/sessions.js';
 import { toPublic } from '../accounts/users.js';
 import type { Db } from '../db/db.js';
 import { disabledVoice, type VoiceService } from '../voice/voiceService.js';
+import { TABLE_SERVER_KEY } from './tableKey.js';
 
 export const LobbyPlayer = schema(
   {
@@ -46,6 +51,8 @@ export const LobbyPlayer = schema(
     connected: t.boolean().default(true),
     mutedByHost: t.boolean().default(false),
     joinedAt: t.number(),
+    /** Check Game table they're sitting at ('' = none). */
+    tableId: t.string().default(''),
   },
   'LobbyPlayer',
 );
@@ -73,6 +80,22 @@ export const lobbyServices: { db: Db | null; voice: VoiceService } = {
 let activeLobby: LobbyRoom | null = null;
 
 /** Is this cousin in the lobby right now, and are they muted by the host? */
+/** A table closed (everyone left or the host ended it): its players are free again. */
+export function notifyTableEnded(roomId: string): void {
+  if (!activeLobby) return;
+  for (const player of activeLobby.state.players.values()) {
+    if (player.tableId === roomId) player.tableId = '';
+  }
+}
+
+/** Split cousins into tables of at most 6, as even as possible (7 -> 4 + 3). */
+export function splitIntoTables<T>(players: T[], maxPerTable = MAX_PLAYERS): T[][] {
+  const tables = Math.ceil(players.length / maxPerTable);
+  const groups: T[][] = Array.from({ length: tables }, () => []);
+  players.forEach((p, i) => groups[i % tables]!.push(p));
+  return groups;
+}
+
 export function lobbyMembership(userId: number): { mutedByHost: boolean } | null {
   const player = activeLobby?.state.players.get(String(userId));
   return player ? { mutedByHost: player.mutedByHost } : null;
@@ -89,6 +112,10 @@ const readyBody = z.object({ ready: z.boolean() });
 const gameBody = z.object({ gameId: z.string().max(40) });
 const muteBody = z.object({ userId: z.number().int().positive(), muted: z.boolean() });
 const emoteBody = z.object({ kind: z.enum(EMOTES) });
+const startCheckBody = z.object({
+  settings: z.unknown().optional(),
+  dropPolicy: z.enum(['bot', 'auto-draw']).optional(),
+});
 
 /** A connected browser. `auth` is what onAuth returned: the signed-in cousin. */
 type LobbyClient = Client<{ auth: PublicUser }>;
@@ -153,6 +180,43 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       if (!actor || !target?.connected || !canManageLobby(actor, this.hostId())) return;
       this.state.hostUserId = userId;
       this.broadcast(LOBBY_RECEIVE.notice, { text: `${target.nickname} is now the host` });
+    });
+
+    // The host seats every ready cousin at Check Game tables (6 per table at most).
+    this.onMessage(LOBBY_SEND.startCheck, startCheckBody, async (client, body) => {
+      const actor = this.playerFor(client);
+      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      const ready = [...this.state.players.values()].filter(
+        (p) => p.ready && p.connected && !p.tableId,
+      );
+      if (ready.length < 2) {
+        client.send(LOBBY_RECEIVE.notice, { text: 'At least 2 cousins need to be ready.' });
+        return;
+      }
+      const settings = sanitizeCheckSettings(body.settings);
+      for (const group of splitIntoTables(ready)) {
+        // The lobby host hosts the table they sit at; other tables are hosted by their first player.
+        const host = group.find((p) => p.userId === actor.userId) ?? group[0]!;
+        const room = await matchMaker.createRoom(CHECK_ROOM, {
+          serverKey: TABLE_SERVER_KEY,
+          hostId: host.userId,
+          seats: group.map((p) => ({
+            userId: p.userId,
+            nickname: p.nickname,
+            appearance: sanitizeAppearance(JSON.parse(p.appearance)),
+          })),
+          settings,
+          dropPolicy: body.dropPolicy ?? 'bot',
+        });
+        for (const p of group) {
+          p.tableId = room.roomId;
+          p.ready = false;
+        }
+        this.broadcast(LOBBY_RECEIVE.tableStarted, {
+          roomId: room.roomId,
+          playerIds: group.map((p) => p.userId),
+        });
+      }
     });
 
     // Waves and celebrations: just for fun. At most one per second per cousin.

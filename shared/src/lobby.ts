@@ -31,6 +31,7 @@ export const LOBBY_SEND = {
   mute: 'mute', // { userId: number, muted: boolean }         host or admin
   makeHost: 'makeHost', // { userId: number }                  host or admin
   emote: 'emote', // { kind: Emote }
+  startCheck: 'startCheck', // { settings, dropPolicy }  host or admin: seat ready cousins at tables
 } as const;
 
 /** Messages the lobby sends to browsers. */
@@ -38,16 +39,20 @@ export const LOBBY_RECEIVE = {
   emote: 'emote', // { userId: number, kind: Emote }
   notice: 'notice', // { text: string }  e.g. "Andin is now the host"
   kicked: 'kicked', // { by: string }   sent just before removing you
+  tableStarted: 'tableStarted', // { roomId: string, playerIds: number[] }
 } as const;
 
 export const EMOTES = ['wave', 'celebrate'] as const;
 export type Emote = (typeof EMOTES)[number];
 
-/** WebSocket close codes the lobby uses, so the website can explain what happened. */
+/**
+ * WebSocket close codes the lobby uses, so the website can explain what happened.
+ * Colyseus reserves 4000–4099 for itself (e.g. 4010 = "try to reconnect"), so ours start at 4100.
+ */
 export const LOBBY_CLOSE = {
-  kicked: 4001,
+  kicked: 4101,
   /** You opened the lobby on another phone or tab; this one was closed. */
-  replaced: 4002,
+  replaced: 4102,
 } as const;
 
 /** How long a kicked cousin has to wait before rejoining. */
@@ -66,6 +71,8 @@ export interface LobbyPlayerView {
   /** Muted by the host or an admin (voice enforces this from milestone 4). */
   mutedByHost: boolean;
   joinedAt: number;
+  /** The Check Game table they're sitting at ('' = none). */
+  tableId: string;
 }
 
 export interface LobbyView {

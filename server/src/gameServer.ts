@@ -4,10 +4,11 @@
  */
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ROOM_NAMES } from '@fgn/shared';
+import { CHECK_ROOM, ROOM_NAMES } from '@fgn/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/db.js';
 import { registerHttpRoutes } from './http.js';
+import { CheckTableRoom } from './rooms/CheckTableRoom.js';
 import { LobbyRoom, lobbyServices } from './rooms/LobbyRoom.js';
 import { createVoiceService, type VoiceService } from './voice/voiceService.js';
 
@@ -44,5 +45,6 @@ export function createGameServer(
   });
 
   gameServer.define(ROOM_NAMES.lobby, LobbyRoom);
+  gameServer.define(CHECK_ROOM, CheckTableRoom);
   return gameServer;
 }
