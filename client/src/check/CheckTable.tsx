@@ -14,7 +14,8 @@ import {
 } from '@fgn/shared';
 import { Celebration } from '../components/Celebration';
 import { Character } from '../components/Character';
-import { CardBack, CardFace, SUIT_NAME, SUIT_SYMBOL, cardShort } from './CardFace';
+import { CardBack, CardFace, SUIT_NAME, SUIT_SYMBOL } from './CardFace';
+import { MoveHistory, Spotlight, Ticker } from './GameMessages';
 import { useCheckTable } from './useCheckTable';
 import './table.css';
 
@@ -40,6 +41,7 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
   const { view, info } = table;
   const [jackToPlay, setJackToPlay] = useState<Card | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [showHistory, setShowHistory] = useState(false);
 
   // A clock for the "Caught you!" countdown.
   useEffect(() => {
@@ -274,7 +276,33 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
         {statusText}
       </p>
 
-      <EventFeed events={table.events} nameOf={nameOf} />
+      <div className="ticker-row">
+        <Ticker events={table.events} nameOf={nameOf} myId={user.id} />
+        <button
+          className="history-btn"
+          onClick={() => setShowHistory(true)}
+          aria-label="Recent moves"
+          title="Recent moves"
+        >
+          📜
+        </button>
+      </div>
+      <Spotlight
+        events={table.events}
+        nameOf={nameOf}
+        myId={user.id}
+        now={now}
+        catchable={view.callouts.filter((c) => c.stage === 'catchable').map((c) => c.playerId)}
+        onCatch={table.catchPlayer}
+      />
+      {showHistory && (
+        <MoveHistory
+          events={table.events}
+          nameOf={nameOf}
+          myId={user.id}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
       <div className="reaction-bar" aria-label="Quick reactions">
         <Reaction reactions={table.reactions} userId={user.id} now={now} />
         {TABLE_REACTIONS.map((emoji) => (
@@ -385,66 +413,6 @@ function RulesLine({ settings }: { settings: import('@fgn/shared').CheckSettings
     settings.gamePenalty ? `Forget GAME: +${settings.gamePenalty}` : 'No GAME rule',
   ].filter(Boolean);
   return <p className="rules-line">{parts.join(' · ')}</p>;
-}
-
-/** Turns game events into short sentences. */
-function describe(event: CheckEvent, nameOf: (id: number | null) => string): string | null {
-  switch (event.type) {
-    case 'played':
-      return `${nameOf(event.playerId)} played ${cardShort(event.card)}`;
-    case 'drew':
-      return event.penalty
-        ? `${nameOf(event.playerId)} took ${event.count} cards`
-        : `${nameOf(event.playerId)} drew a card`;
-    case 'skipped':
-      return `${nameOf(event.playerId)} misses a turn (Ace!)`;
-    case 'commanded':
-      return `${SUIT_NAME[event.suit]} rule now`;
-    case 'stacked':
-      return `Stacked! +${event.total}`;
-    case 'cancelled':
-      return `${nameOf(event.playerId)} cancelled the penalty with a Jack`;
-    case 'reshuffled':
-      return 'The bank was empty: reshuffled';
-    case 'saidCheck':
-      return `${nameOf(event.playerId)}: CHECK!`;
-    case 'saidGame':
-      return `${nameOf(event.playerId)}: GAME!`;
-    case 'missed':
-      return `${nameOf(event.playerId)} forgot to say ${event.kind.toUpperCase()}!`;
-    case 'caught':
-      return event.by === null
-        ? `${nameOf(event.playerId)} forgot ${event.kind.toUpperCase()}: +${event.cards}`
-        : `${nameOf(event.by)} caught ${nameOf(event.playerId)}! +${event.cards}`;
-    case 'finished':
-      return `${nameOf(event.playerId)} finished!`;
-    case 'aceLast':
-      return `${nameOf(event.playerId)} can't finish on an Ace with 2 players: draw one!`;
-    case 'eliminated':
-      return `${nameOf(event.playerId)} is eliminated`;
-    default:
-      return null;
-  }
-}
-
-function EventFeed({
-  events,
-  nameOf,
-}: {
-  events: { key: number; event: CheckEvent }[];
-  nameOf: (id: number | null) => string;
-}) {
-  const recent = events
-    .map((e) => ({ key: e.key, text: describe(e.event, nameOf) }))
-    .filter((e): e is { key: number; text: string } => e.text !== null)
-    .slice(-3);
-  return (
-    <ul className="event-feed" aria-live="polite">
-      {recent.map((e) => (
-        <li key={e.key}>{e.text}</li>
-      ))}
-    </ul>
-  );
 }
 
 function SuitPicker({

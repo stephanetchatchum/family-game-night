@@ -81,7 +81,11 @@ export interface ArtManifest {
 export const ART: ArtManifest = {
   logo: null, // e.g. '/art/ui/logo.svg'
   landingScene: null, // e.g. { wide: '/art/scenes/landing-wide.webp', tall: '/art/scenes/landing-tall.webp', alt: 'A village at dusk under the palaver tree' }
-  lobbyBackdrop: null, // e.g. { wide: '/art/scenes/lobby-wide.webp', tall: '/art/scenes/lobby-tall.webp', alt: 'The fire circle under the palaver tree' }
+  lobbyBackdrop: {
+    wide: '/art/scenes/lobby-wide.webp',
+    tall: '/art/scenes/lobby-tall.webp',
+    alt: 'A village clearing at dusk under the palaver tree',
+  },
   fire: null, // e.g. { src: '/art/fx/fire.webp', frameWidth: 128, frameHeight: 160, frames: 8, fps: 10 }
   character: {
     body: null, // e.g. { src: '/art/character/body.webp', tint: 'skin' }

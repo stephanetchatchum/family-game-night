@@ -1,0 +1,225 @@
+/* ---------- spotlight: the big message in the middle of the table ---------- */
+.spotlight {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  z-index: 310;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 440px);
+  padding: 12px 18px;
+  border-radius: 20px;
+  border: 3px solid var(--ink);
+  box-shadow:
+    0 6px 0 var(--ink),
+    0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--cream);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  animation: spotlight-in 2.6s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+}
+.spotlight.is-sticky {
+  animation: spotlight-stay 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+}
+.spotlight.about-me {
+  font-size: 1.35rem;
+  padding: 16px 22px;
+}
+.spotlight-icon {
+  font-size: 1.8em;
+  line-height: 1;
+}
+.spotlight .spotlight-catch {
+  flex: none;
+}
+.tone-special {
+  background: var(--sun);
+}
+.tone-warn {
+  background: var(--ember);
+}
+.tone-good {
+  background: var(--leaf);
+}
+.spotlight.about-me.tone-warn {
+  animation-name: spotlight-shake;
+}
+@keyframes spotlight-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  16%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) scale(0.95);
+    visibility: hidden;
+  }
+}
+@keyframes spotlight-stay {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes spotlight-shake {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  12% {
+    transform: translate(-53%, -50%) rotate(-2deg);
+  }
+  16% {
+    transform: translate(-47%, -50%) rotate(2deg);
+  }
+  20%,
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%);
+    visibility: hidden;
+  }
+}
+
+/* ---------- ticker: one quiet line ---------- */
+.ticker {
+  margin: 0;
+  min-height: 1.6em;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--cream-muted);
+}
+.ticker span {
+  display: inline-block;
+  animation: ticker-in 0.3s ease-out;
+}
+@keyframes ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ---------- history ---------- */
+.history-card {
+  max-height: 80dvh;
+  text-align: left;
+}
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-list li {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  background: rgba(253, 241, 220, 0.06);
+}
+.history-list li {
+  text-align: left;
+}
+.history-list li.tone-special {
+  background: var(--sun);
+}
+.history-list li.tone-warn {
+  background: var(--ember);
+}
+.history-list li.tone-good {
+  background: var(--leaf);
+}
+.history-list li.tone-special,
+.history-list li.tone-warn,
+.history-list li.tone-good {
+  color: var(--ink);
+  font-weight: 700;
+}
+.history-list li.about-me {
+  outline: 2px solid var(--cream);
+}
+
+/* Refused actions: make them hard to miss. */
+.refused-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 30%;
+  z-index: 311;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  font-size: 1rem;
+  color: #fff;
+  background: rgba(163, 38, 27, 0.92);
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font-weight: 800;
+  animation: refused-pop 2.6s ease-out forwards;
+}
+@keyframes refused-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.low-data .spotlight {
+  animation-duration: 2.6s;
+  animation-timing-function: steps(1, end);
+}
+
+.ticker-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.history-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 241, 220, 0.25);
+  background: rgba(253, 241, 220, 0.08);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.history-btn:hover {
+  background: rgba(253, 241, 220, 0.18);
+}

@@ -238,3 +238,107 @@
 .low-data .emote-wave {
   animation: bubble-pop 1.8s ease-out forwards;
 }
+
+/* ================= the drawn fire ================= */
+.fire-drawn {
+  position: relative;
+  overflow: visible;
+}
+.fire-drawn .flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: flame-dance;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+.fire-drawn .flame-1 {
+  animation-duration: 0.9s;
+}
+.fire-drawn .flame-2 {
+  animation-duration: 0.7s;
+  animation-delay: -0.3s;
+  opacity: 0.85;
+}
+.fire-drawn .flame-3 {
+  animation-duration: 0.6s;
+  animation-delay: -0.2s;
+}
+.fire-drawn .flame-4 {
+  animation-duration: 0.45s;
+}
+@keyframes flame-dance {
+  0% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  35% {
+    transform: scale(0.95, 1.07) skewX(4deg);
+  }
+  70% {
+    transform: scale(1.04, 0.96) skewX(-3deg);
+  }
+  100% {
+    transform: scale(0.98, 1.1) skewX(2deg);
+  }
+}
+.fire-drawn .ember {
+  animation: ember-glow 1.3s ease-in-out infinite alternate;
+}
+.fire-drawn .ember-2 {
+  animation-delay: -0.6s;
+}
+@keyframes ember-glow {
+  to {
+    fill: #ffe08a;
+    opacity: 0.7;
+  }
+}
+.fire-drawn .ground-light {
+  animation: glow-pulse 2.2s ease-in-out infinite;
+}
+
+/* Sparks rising from the flames. */
+.fire-sparks {
+  position: absolute;
+  left: 50%;
+  bottom: 40%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.spark {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffd166;
+  box-shadow: 0 0 6px 2px rgba(255, 170, 60, 0.8);
+  opacity: 0;
+  animation: spark-rise 2.4s ease-out infinite;
+  animation-delay: calc(var(--i) * 0.4s);
+  --drift: calc((var(--i) - 2.5) * 9px);
+}
+@keyframes spark-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), -90px) scale(0.3);
+  }
+}
+
+/* Low data mode: a still fire (no flicker, no sparks). */
+.low-data .fire-drawn .flame,
+.low-data .fire-drawn .ember,
+.low-data .fire-drawn .ground-light,
+.low-data .spark {
+  animation: none !important;
+}
+.low-data .spark {
+  display: none;
+}

@@ -68,7 +68,8 @@ export function FireCircle({ players }: { players: CirclePlayer[] }) {
         className="fire-circle-backdrop"
         placeholder={<BackdropPlaceholder />}
       />
-      <div className="fire-circle-ground" />
+      {/* The real backdrop has its own ground; the plain oval is only for the placeholder. */}
+      {!ART.lobbyBackdrop && <div className="fire-circle-ground" />}
       <div className="fire-circle-fire">
         <Fire height={86} />
       </div>
