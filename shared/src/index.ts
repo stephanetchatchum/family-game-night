@@ -14,3 +14,4 @@ export * from './lobby.js';
 export * from './lobbyRules.js';
 export * from './voice.js';
 export * from './scoring.js';
+export * from './check/index.js';
