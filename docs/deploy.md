@@ -7,7 +7,7 @@ About an hour, all free, no credit card. You'll end up with:
 | Code        | GitHub (private repo)        | github.com/you/family-game-night                     |
 | Database    | Neon (Postgres)              | —                                                    |
 | Game server | Render                       | `https://fgn-game-server.onrender.com`               |
-| Website     | Cloudflare Pages             | `https://big-mammy-game-night.YOUR-NAME.workers.dev` |
+| Website     | Cloudflare Pages             | `https://family-game-night.YOUR-NAME.workers.dev` |
 | Voice       | LiveKit Cloud (already done) | —                                                    |
 
 Do the steps in order: each one needs an address from the one before.
@@ -70,7 +70,7 @@ Cloudflare now uses **Workers** for new sites (the old "Pages" button is gone). 
 
    | Setting        | Value                                                                        |
    | -------------- | ---------------------------------------------------------------------------- |
-   | Project name   | `big-mammy-game-night` (becomes part of the address)                         |
+   | Project name   | `family-game-night` (becomes part of the address)                         |
    | Build command  | `npm ci --include=dev && npm run build -w shared && npm run build -w client` |
    | Deploy command | `npx wrangler deploy` (usually filled in already)                            |
    | Root directory | leave empty                                                                  |
@@ -80,14 +80,14 @@ Cloudflare now uses **Workers** for new sites (the old "Pages" button is gone). 
    `npm ci --include=dev && npm run build -w shared && VITE_SERVER_URL=https://YOUR-SERVER.onrender.com npm run build -w client`
    (Node 24 is picked up from the `.node-version` file in the repo.)
 4. **Deploy**. When it finishes, copy the address, e.g.
-   `https://big-mammy-game-night.YOUR-NAME.workers.dev`.
+   `https://family-game-night.YOUR-NAME.workers.dev`.
 
 If you change `VITE_SERVER_URL` later, start a new deployment so the website is rebuilt.
 
 ## 5. Connect the two
 
 Back in **Render → your service → Environment**, set `CLIENT_ORIGINS` to the exact website
-address from step 4 (e.g. `https://big-mammy-game-night.YOUR-NAME.workers.dev`, no `/` at the end) and save.
+address from step 4 (e.g. `https://family-game-night.YOUR-NAME.workers.dev`, no `/` at the end) and save.
 Render restarts the server.
 
 ## 6. First visit

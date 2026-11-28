@@ -1,7 +1,7 @@
 // Cloudflare Workers config: serves the built website (client/dist) as static files.
 // No server code runs here; the game server is on Render. See docs/deploy.md, step 4.
 {
-  "name": "big-mammy-game-night",
+  "name": "family-game-night",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./client/dist",
