@@ -12,7 +12,10 @@ export default defineConfig({
           environment: 'node',
           // Server tests start a real (in-memory) Postgres, which takes a few seconds,
           // more on a busy laptop. Generous limits avoid false failures.
-          hookTimeout: 30_000,
+          hookTimeout: 60_000,
+          // One file at a time: each starts its own database, and starting several at
+          // once overloads a laptop.
+          fileParallelism: false,
           testTimeout: 15_000,
           env: { NODE_ENV: 'test' },
         },

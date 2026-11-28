@@ -161,6 +161,15 @@ export function LobbyPage({ user, onSignOut }: Props) {
         >
           📖
         </button>
+        {user.isAdmin && (
+          <button
+            className="btn btn-ghost btn-small lobby-nav"
+            onClick={() => go('admin')}
+            aria-label="Admin tools"
+          >
+            🛠
+          </button>
+        )}
         <button className="btn btn-ghost btn-small lobby-invite" onClick={invite}>
           Invite
         </button>
@@ -245,6 +254,9 @@ export function LobbyPage({ user, onSignOut }: Props) {
           <div className="lobby-account">
             <button className="btn btn-ghost btn-small" onClick={() => go('character')}>
               ✏️ Edit my character
+            </button>
+            <button className="btn btn-ghost btn-small" onClick={() => go('password')}>
+              🔑 Change password
             </button>
             <button className="btn btn-ghost btn-small" onClick={onSignOut}>
               Sign out

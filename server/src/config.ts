@@ -63,6 +63,8 @@ export interface Config {
   port: number;
   /** Stored already normalised, so comparisons ignore case/spaces/dashes. */
   familyCode: string;
+  /** The family code exactly as written in the settings (shown to admins). */
+  familyCodeDisplay: string;
   adminNicknames: string[];
   adminSetupCode: string | null;
   clientOrigins: string[];
@@ -88,6 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     env: parsed.NODE_ENV,
     port: parsed.SERVER_PORT ?? parsed.PORT,
     familyCode: normalizeFamilyCode(parsed.FAMILY_CODE),
+    familyCodeDisplay: parsed.FAMILY_CODE.trim(),
     adminNicknames: parsed.ADMIN_NICKNAMES,
     adminSetupCode: parsed.ADMIN_SETUP_CODE ?? null,
     clientOrigins: parsed.CLIENT_ORIGINS,

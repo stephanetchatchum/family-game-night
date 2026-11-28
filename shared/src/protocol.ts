@@ -19,6 +19,39 @@ export interface PublicUser {
   nickname: string;
   isAdmin: boolean;
   appearance: CharacterAppearance;
+  /** True after an admin reset their password: they must choose a new one. */
+  mustChangePassword?: boolean;
+}
+
+/** PUT /api/me/password */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** Admin page: one cousin in the list. */
+export interface AdminUser {
+  id: number;
+  nickname: string;
+  isAdmin: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+  mustChangePassword: boolean;
+}
+
+/** Admin page: one past admin action. */
+export interface AdminLogEntry {
+  id: number;
+  admin: string | null;
+  action: string;
+  detail: string;
+  createdAt: string;
+}
+
+/** POST /api/admin/users/:id/reset-password */
+export interface ResetPasswordResponse {
+  /** Shown once to the admin, who sends it privately. The cousin must change it. */
+  temporaryPassword: string;
 }
 
 /** POST /api/family-code */
@@ -72,6 +105,7 @@ export type ApiErrorCode =
   | 'too_many_attempts'
   | 'voice_unavailable'
   | 'not_in_lobby'
+  | 'not_admin'
   | 'server_error';
 
 /** POST /api/voice/token: a short-lived pass to join the voice chat. */

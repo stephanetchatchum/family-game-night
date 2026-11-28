@@ -12,7 +12,6 @@ import { z } from 'zod';
 import {
   cleanNickname,
   nicknameKey,
-  normalizeFamilyCode,
   randomAppearance,
   sanitizeAppearance,
   validateNickname,
@@ -26,10 +25,13 @@ import { isUniqueViolation, type Db } from '../db/db.js';
 import { dummyPasswordCheck, hashPassword, verifyPassword } from './passwords.js';
 import { RateLimiter } from './rateLimit.js';
 import { secretsMatch, sha256 } from './secrets.js';
-import { createSession, deleteSession, userForToken } from './sessions.js';
+import { createSession, deleteAllSessions, deleteSession, userForToken } from './sessions.js';
+import type { FamilyCode } from '../admin/familyCode.js';
 import {
   createUser,
+  findUserById,
   findUserByNicknameKey,
+  setPassword,
   toPublic,
   touchLastSeen,
   updateAppearance,
@@ -88,8 +90,12 @@ const loginBody = z.object({
   password: z.string().max(200),
 });
 const appearanceBody = z.object({ appearance: z.unknown() });
+const changePasswordBody = z.object({
+  currentPassword: z.string().max(200),
+  newPassword: z.string().max(200),
+});
 
-export function accountRoutes(config: Config, db: Db): Router {
+export function accountRoutes(config: Config, db: Db, codeStore: FamilyCode): Router {
   const router = Router();
 
   // Guessing limits. Per IP for the family code; per IP and per nickname for passwords.
@@ -103,12 +109,12 @@ export function accountRoutes(config: Config, db: Db): Router {
   const ipKey = (req: Request) => `ip:${req.ip ?? 'unknown'}`;
 
   /** Checks the family code with rate limiting. Sends the error itself and returns false if wrong. */
-  function checkFamilyCode(req: Request, res: Response, code: string): boolean {
+  async function checkFamilyCode(req: Request, res: Response, code: string): Promise<boolean> {
     if (familyCodeLimiter.isBlocked(ipKey(req))) {
       sendError(res, 429, 'too_many_attempts', 'Too many tries. Wait 15 minutes and try again.');
       return false;
     }
-    if (!secretsMatch(normalizeFamilyCode(code), config.familyCode)) {
+    if (!(await codeStore.matches(code))) {
       familyCodeLimiter.recordFailure(ipKey(req));
       sendError(
         res,
@@ -123,10 +129,10 @@ export function accountRoutes(config: Config, db: Db): Router {
 
   const requireUser = makeRequireUser(db);
 
-  router.post('/family-code', (req, res) => {
+  router.post('/family-code', async (req, res) => {
     const body = familyCodeBody.safeParse(req.body);
     if (!body.success) return sendError(res, 400, 'bad_request', 'Enter the family code.');
-    if (!checkFamilyCode(req, res, body.data.familyCode)) return;
+    if (!(await checkFamilyCode(req, res, body.data.familyCode))) return;
     res.json({ ok: true });
   });
 
@@ -135,7 +141,7 @@ export function accountRoutes(config: Config, db: Db): Router {
     if (!body.success)
       return sendError(res, 400, 'bad_request', 'Something was missing. Try again.');
     const { familyCode, password, adminCode } = body.data;
-    if (!checkFamilyCode(req, res, familyCode)) return;
+    if (!(await checkFamilyCode(req, res, familyCode))) return;
     if (signupLimiter.isBlocked(ipKey(req))) {
       return sendError(
         res,
@@ -202,7 +208,7 @@ export function accountRoutes(config: Config, db: Db): Router {
     const body = loginBody.safeParse(req.body);
     if (!body.success)
       return sendError(res, 400, 'bad_request', 'Enter your nickname and password.');
-    if (!checkFamilyCode(req, res, body.data.familyCode)) return;
+    if (!(await checkFamilyCode(req, res, body.data.familyCode))) return;
 
     const key = nicknameKey(body.data.nickname);
     const nameKey = `name:${key}`;
@@ -244,6 +250,32 @@ export function accountRoutes(config: Config, db: Db): Router {
 
   router.get('/me', requireUser, (req, res) => {
     res.json({ user: req.user });
+  });
+
+  // Change my own password (also required after an admin reset).
+  router.put('/me/password', requireUser, async (req, res) => {
+    const body = changePasswordBody.safeParse(req.body);
+    if (!body.success) return sendError(res, 400, 'bad_request', 'Fill in both passwords.');
+    const limitKey = `pw:${req.user!.id}`;
+    if (loginNameLimiter.isBlocked(limitKey)) {
+      return sendError(res, 429, 'too_many_attempts', 'Too many wrong tries. Wait 15 minutes.');
+    }
+    const user = await findUserById(db, req.user!.id);
+    if (!user || !(await verifyPassword(user.passwordHash, body.data.currentPassword))) {
+      loginNameLimiter.recordFailure(limitKey);
+      return sendError(res, 401, 'wrong_login', "Your current password isn't right.");
+    }
+    const check = validatePassword(body.data.newPassword);
+    if (!check.ok) return sendError(res, 400, 'bad_request', check.reason);
+    if (body.data.newPassword === body.data.currentPassword) {
+      return sendError(res, 400, 'bad_request', 'Choose a password different from the old one.');
+    }
+    await setPassword(db, user.id, await hashPassword(body.data.newPassword), false);
+    // Sign out every other device, then give this one a fresh session.
+    await deleteAllSessions(db, user.id);
+    const { mustChangePassword: _done, ...rest } = req.user!;
+    const response: AuthResponse = { token: await createSession(db, user.id), user: rest };
+    res.json(response);
   });
 
   router.put('/me/appearance', requireUser, async (req, res) => {

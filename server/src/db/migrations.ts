@@ -60,6 +60,30 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX points_user_idx ON points(user_id);
     `,
   },
+  {
+    id: 3,
+    name: 'admin tools',
+    sql: `
+      -- Set after an admin resets a password: the cousin must pick a new one.
+      ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+
+      -- Small key/value settings changed from the admin page (e.g. the family code).
+      CREATE TABLE settings (
+        key         TEXT PRIMARY KEY,
+        value       TEXT NOT NULL,
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      -- What admins did, so the three admins can see each other's actions.
+      CREATE TABLE admin_log (
+        id          SERIAL PRIMARY KEY,
+        admin_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        action      TEXT NOT NULL,
+        detail      TEXT NOT NULL DEFAULT '',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export async function runMigrations(db: Db): Promise<void> {

@@ -1,0 +1,75 @@
+.admin-card {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--night-2);
+  border: 1.5px solid rgba(253, 241, 220, 0.12);
+}
+.admin-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.admin-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.admin-input {
+  flex: 1;
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 2px solid rgba(253, 241, 220, 0.3);
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.25);
+}
+.admin-users,
+.admin-log {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.admin-users li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(253, 241, 220, 0.08);
+}
+.admin-users small {
+  color: var(--cream-muted);
+}
+.admin-users .btn {
+  margin-left: auto;
+}
+.admin-log li {
+  padding: 4px 0;
+  font-size: 0.9rem;
+}
+.admin-code {
+  letter-spacing: 0.05em;
+}
+.admin-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--leaf);
+  font-weight: 700;
+}
+.admin-reset {
+  border-color: var(--sun);
+}
+.admin-password {
+  margin: 6px 0;
+  font:
+    800 1.4rem/1.2 ui-monospace,
+    monospace;
+  color: var(--sun);
+  user-select: all;
+  word-break: break-all;
+}

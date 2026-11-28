@@ -15,6 +15,9 @@ import type {
   SignupRequest,
   VoiceTokenResponse,
   LeaderboardResponse,
+  AdminLogEntry,
+  AdminUser,
+  ResetPasswordResponse,
 } from '@fgn/shared';
 import { SERVER_URL } from './config';
 
@@ -126,6 +129,28 @@ export const api = {
 
   leaderboard: (scope: 'month' | 'all') =>
     request<LeaderboardResponse>('GET', `/leaderboard?scope=${scope}`),
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<PublicUser> {
+    const result = await request<AuthResponse>('PUT', '/me/password', {
+      currentPassword,
+      newPassword,
+    });
+    writeStorage(TOKEN_KEY, result.token); // other devices were signed out
+    return result.user;
+  },
+
+  admin: {
+    users: async () => (await request<{ users: AdminUser[] }>('GET', '/admin/users')).users,
+    resetPassword: (userId: number) =>
+      request<ResetPasswordResponse>('POST', `/admin/users/${userId}/reset-password`),
+    resetMonth: () => request<{ cleared: number }>('POST', '/admin/leaderboard/reset-month'),
+    familyCode: async () =>
+      (await request<{ familyCode: string }>('GET', '/admin/family-code')).familyCode,
+    changeFamilyCode: async (familyCode: string) =>
+      (await request<{ familyCode: string }>('PUT', '/admin/family-code', { familyCode }))
+        .familyCode,
+    log: async () => (await request<{ entries: AdminLogEntry[] }>('GET', '/admin/log')).entries,
+  },
 
   /** Local development only: add pretend games to the leaderboard. */
   demoGames: () => request<{ ok: true }>('POST', '/dev/demo-games'),

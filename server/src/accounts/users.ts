@@ -10,6 +10,7 @@ interface UserRow {
   password_hash: string;
   is_admin: boolean;
   appearance: unknown;
+  must_change_password?: boolean;
 }
 
 export interface StoredUser extends PublicUser {
@@ -24,6 +25,7 @@ function fromRow(row: UserRow): StoredUser {
     // Re-check on the way out too: old rows may contain options we've since removed.
     appearance: sanitizeAppearance(row.appearance),
     passwordHash: row.password_hash,
+    mustChangePassword: row.must_change_password === true,
   };
 }
 
@@ -34,6 +36,7 @@ export function toPublic(user: StoredUser): PublicUser {
     nickname: user.nickname,
     isAdmin: user.isAdmin,
     appearance: user.appearance,
+    ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
   };
 }
 
@@ -91,4 +94,50 @@ export async function updateAppearance(
 
 export async function touchLastSeen(db: Queryable, userId: number): Promise<void> {
   await db.query('UPDATE users SET last_seen_at = now() WHERE id = $1', [userId]);
+}
+
+/** Set a new password hash. `mustChange` = true after an admin reset (temporary password). */
+export async function setPassword(
+  db: Queryable,
+  userId: number,
+  passwordHash: string,
+  mustChange: boolean,
+): Promise<void> {
+  await db.query('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1', [
+    userId,
+    passwordHash,
+    mustChange,
+  ]);
+}
+
+export interface AdminUserRow {
+  id: number;
+  nickname: string;
+  isAdmin: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+  mustChangePassword: boolean;
+}
+
+/** Everyone, for the admin page (no password hashes). */
+export async function listUsersForAdmin(db: Queryable): Promise<AdminUserRow[]> {
+  const { rows } = await db.query<{
+    id: number;
+    nickname: string;
+    is_admin: boolean;
+    created_at: Date;
+    last_seen_at: Date | null;
+    must_change_password: boolean;
+  }>(
+    `SELECT id, nickname, is_admin, created_at, last_seen_at, must_change_password
+     FROM users WHERE nickname NOT LIKE 'Demo %' ORDER BY lower(nickname)`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    nickname: r.nickname,
+    isAdmin: r.is_admin,
+    createdAt: new Date(r.created_at).toISOString(),
+    lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
+    mustChangePassword: r.must_change_password,
+  }));
 }

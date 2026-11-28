@@ -26,6 +26,10 @@ const LeaderboardPage = lazy(() =>
   import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })),
 );
 const GuidePage = lazy(() => import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const PasswordPage = lazy(() =>
+  import('./pages/PasswordPage').then((m) => ({ default: m.PasswordPage })),
+);
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash);
@@ -78,11 +82,25 @@ export function App() {
   }
 
   // Route guards: send people to the right place for their sign-in state.
-  const signedInOnly: Screen[] = ['lobby', 'character', 'leaderboard', 'guide'];
+  const signedInOnly: Screen[] = [
+    'lobby',
+    'character',
+    'leaderboard',
+    'guide',
+    'admin',
+    'password',
+  ];
   if (signedInOnly.includes(screen) && !user) {
     return <Redirect to={getFamilyCode() ? 'join' : 'landing'} />;
   }
   if ((screen === 'landing' || screen === 'join') && user) {
+    return <Redirect to="lobby" />;
+  }
+  // After an admin reset, choosing a new password comes before anything else.
+  if (user?.mustChangePassword && screen !== 'password') {
+    return <Redirect to="password" />;
+  }
+  if (screen === 'admin' && user && !user.isAdmin) {
     return <Redirect to="lobby" />;
   }
   if (screen === 'join' && !getFamilyCode()) {
@@ -108,6 +126,24 @@ export function App() {
       return (
         <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
           <LeaderboardPage user={user!} />
+        </Suspense>
+      );
+    case 'admin':
+      return (
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <AdminPage />
+        </Suspense>
+      );
+    case 'password':
+      return (
+        <Suspense fallback={<BootScreen error={null} onRetry={() => undefined} />}>
+          <PasswordPage
+            user={user!}
+            onChanged={(updated) => {
+              setUser(updated);
+              go('lobby');
+            }}
+          />
         </Suspense>
       );
     case 'guide':

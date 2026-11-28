@@ -10,6 +10,8 @@ import type { Db } from './db/db.js';
 import { SERVER_VERSION } from './version.js';
 import { devRoutes } from './leaderboard/devRoutes.js';
 import { leaderboardRoutes } from './leaderboard/leaderboardRoutes.js';
+import { adminRoutes } from './admin/adminRoutes.js';
+import { FamilyCode } from './admin/familyCode.js';
 import { voiceRoutes } from './voice/voiceRoutes.js';
 import { disabledVoice, type VoiceService } from './voice/voiceService.js';
 
@@ -65,7 +67,9 @@ export function registerHttpRoutes(
     res.json(body);
   });
 
-  app.use('/api', accountRoutes(config, db));
+  const codeStore = new FamilyCode(db, config.familyCodeDisplay);
+  app.use('/api', accountRoutes(config, db, codeStore));
+  app.use('/api', adminRoutes(db, codeStore));
   app.use('/api', voiceRoutes(db, voice));
   app.use('/api', leaderboardRoutes(db));
   // Pretend games for trying the leaderboard locally. Never on the real site.
