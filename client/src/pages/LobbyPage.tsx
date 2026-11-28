@@ -44,6 +44,17 @@ export function LobbyPage({ user, onSignOut }: Props) {
   const iCanManage = me ? canManageLobby(me, hostId) : false;
   // The table opens by itself when you're seated; "← Fire" hides it until you go back.
   const [hiddenTableId, setHiddenTableId] = useState<string | null>(null);
+  type Tab = 'play' | 'chat' | 'people' | 'me';
+  const [tab, setTab] = useState<Tab>('play');
+  /** Newest chat message seen while the Chat tab was open (for the unread badge). */
+  const [seenChatId, setSeenChatId] = useState(0);
+  const newestChatId = lobby.chat.at(-1)?.id ?? 0;
+  const unread =
+    tab === 'chat' ? 0 : lobby.chat.filter((m) => m.id > seenChatId && m.userId !== user.id).length;
+  const openTab = (next: Tab) => {
+    if (tab === 'chat' || next === 'chat') setSeenChatId(newestChatId);
+    setTab(next);
+  };
   const myTableId = me?.tableId || null;
   const showTable = myTableId !== null && myTableId !== hiddenTableId;
   const readyFree = players.filter((p) => p.ready && p.connected && !p.tableId).length;
@@ -159,29 +170,6 @@ export function LobbyPage({ user, onSignOut }: Props) {
         <b className="lobby-title">Big Mammy&apos;s Game Night</b>
         <span className="chip">🔥 {players.length}</span>
         {user.isAdmin && <span className="chip chip-admin">Admin</span>}
-        <button
-          className="btn btn-ghost btn-small lobby-nav"
-          onClick={() => go('leaderboard')}
-          aria-label="Leaderboard"
-        >
-          🏆
-        </button>
-        <button
-          className="btn btn-ghost btn-small lobby-nav"
-          onClick={() => go('guide')}
-          aria-label="Family guide"
-        >
-          📖
-        </button>
-        {user.isAdmin && (
-          <button
-            className="btn btn-ghost btn-small lobby-nav"
-            onClick={() => go('admin')}
-            aria-label="Admin tools"
-          >
-            🛠
-          </button>
-        )}
         <button className="btn btn-ghost btn-small lobby-invite" onClick={invite}>
           Invite
         </button>
@@ -214,85 +202,132 @@ export function LobbyPage({ user, onSignOut }: Props) {
         </section>
 
         <aside className="lobby-side">
-          <VoicePanel voice={voice} />
+          <nav className="lobby-tabs" role="tablist" aria-label="Lobby">
+            {(
+              [
+                ['play', '🎮', 'Play'],
+                ['chat', '💬', 'Chat'],
+                ['people', '👥', 'People'],
+                ['me', '🙂', 'Me'],
+              ] as const
+            ).map(([id, icon, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={tab === id}
+                className={tab === id ? 'is-active' : ''}
+                onClick={() => openTab(id)}
+              >
+                <span aria-hidden="true">{icon}</span> {label}
+                {id === 'chat' && unread > 0 && <span className="tab-badge">{unread}</span>}
+                {id === 'people' && <span className="tab-count">{players.length}</span>}
+              </button>
+            ))}
+          </nav>
 
-          <p className="side-heading">
-            {iCanManage ? 'Pick tonight’s game' : 'Tonight’s game'}
-            {!iCanManage && <span className="side-note"> · the host picks</span>}
-          </p>
-          <div className="game-list" role="radiogroup" aria-label="Game">
-            {LOBBY_GAMES.map((game) => {
-              const selected = lobby.view?.selectedGame === game.id;
-              return (
-                <button
-                  key={game.id}
-                  role="radio"
-                  aria-checked={selected}
-                  className={`game-card${selected ? ' is-selected' : ''}`}
-                  disabled={!game.available || !iCanManage}
-                  onClick={() => lobby.selectGame(game.id)}
-                >
-                  <span className="game-icon" aria-hidden="true">
-                    {game.icon}
-                  </span>
-                  <span>
-                    <b>{game.name}</b>
-                    <small>{game.detail}</small>
-                  </span>
+          {tab === 'play' && (
+            <div className="tab-panel" role="tabpanel">
+              {myTableId && !showTable && (
+                <button className="btn btn-primary btn-big" onClick={() => setHiddenTableId(null)}>
+                  🃏 Back to your table
                 </button>
-              );
-            })}
-          </div>
-
-          <button
-            className={`btn btn-big ${me?.ready ? 'btn-secondary' : 'btn-primary'}`}
-            onClick={toggleReady}
-            disabled={!me}
-          >
-            {me?.ready ? "I'm ready ✓" : "I'm ready"}
-          </button>
-
-          {myTableId && !showTable && (
-            <button className="btn btn-primary btn-big" onClick={() => setHiddenTableId(null)}>
-              🃏 Back to your table
-            </button>
+              )}
+              <button
+                className={`btn btn-big ${me?.ready ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={toggleReady}
+                disabled={!me}
+              >
+                {me?.ready ? "I'm ready ✓" : "I'm ready"}
+              </button>
+              {iCanManage && lobby.view?.selectedGame === 'check' && !myTableId && (
+                <CheckSetup readyCount={readyFree} onDeal={lobby.startCheck} />
+              )}
+              <VoicePanel voice={voice} />
+              <p className="side-heading">
+                {iCanManage ? 'Pick tonight’s game' : 'Tonight’s game'}
+                {!iCanManage && <span className="side-note"> · the host picks</span>}
+              </p>
+              <div className="game-list" role="radiogroup" aria-label="Game">
+                {LOBBY_GAMES.map((game) => {
+                  const selected = lobby.view?.selectedGame === game.id;
+                  return (
+                    <button
+                      key={game.id}
+                      role="radio"
+                      aria-checked={selected}
+                      className={`game-card${selected ? ' is-selected' : ''}`}
+                      disabled={!game.available || !iCanManage}
+                      onClick={() => lobby.selectGame(game.id)}
+                    >
+                      <span className="game-icon" aria-hidden="true">
+                        {game.icon}
+                      </span>
+                      <span>
+                        <b>{game.name}</b>
+                        <small>{game.detail}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="emote-row">
+                <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('wave')}>
+                  👋 Wave
+                </button>
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => lobby.emote('celebrate')}
+                >
+                  🎉 Celebrate
+                </button>
+              </div>
+            </div>
           )}
-          {iCanManage && lobby.view?.selectedGame === 'check' && !myTableId && (
-            <CheckSetup readyCount={readyFree} onDeal={lobby.startCheck} />
+
+          {tab === 'chat' && (
+            <div className="tab-panel tab-chat" role="tabpanel">
+              <ChatPanel
+                messages={lobby.chat}
+                myId={user.id}
+                canModerate={iCanManage}
+                muted={me?.mutedByHost ?? false}
+                onSend={lobby.sendChat}
+                onDelete={lobby.deleteChat}
+                onReport={lobby.reportChat}
+              />
+            </div>
           )}
 
-          <div className="emote-row">
-            <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('wave')}>
-              👋 Wave
-            </button>
-            <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('celebrate')}>
-              🎉 Celebrate
-            </button>
-          </div>
+          {tab === 'people' && (
+            <div className="tab-panel" role="tabpanel">
+              <WhoIsHere players={players} me={me} hostId={hostId} lobby={lobby} voice={voice} />
+            </div>
+          )}
 
-          <ChatPanel
-            messages={lobby.chat}
-            myId={user.id}
-            canModerate={iCanManage}
-            muted={me?.mutedByHost ?? false}
-            onSend={lobby.sendChat}
-            onDelete={lobby.deleteChat}
-            onReport={lobby.reportChat}
-          />
-
-          <WhoIsHere players={players} me={me} hostId={hostId} lobby={lobby} voice={voice} />
-
-          <div className="lobby-account">
-            <button className="btn btn-ghost btn-small" onClick={() => go('character')}>
-              ✏️ Edit my character
-            </button>
-            <button className="btn btn-ghost btn-small" onClick={() => go('password')}>
-              🔑 Change password
-            </button>
-            <button className="btn btn-ghost btn-small" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
+          {tab === 'me' && (
+            <div className="tab-panel me-panel" role="tabpanel">
+              <button className="btn btn-ghost" onClick={() => go('character')}>
+                ✏️ Edit my character
+              </button>
+              <button className="btn btn-ghost" onClick={() => go('leaderboard')}>
+                🏆 Leaderboard
+              </button>
+              <button className="btn btn-ghost" onClick={() => go('guide')}>
+                📖 Family guide
+              </button>
+              {user.isAdmin && (
+                <button className="btn btn-ghost" onClick={() => go('admin')}>
+                  🛠 Admin tools
+                </button>
+              )}
+              <button className="btn btn-ghost" onClick={() => go('password')}>
+                🔑 Change password
+              </button>
+              <button className="btn btn-ghost" onClick={onSignOut}>
+                Sign out
+              </button>
+            </div>
+          )}
         </aside>
       </div>
       {showTable && (

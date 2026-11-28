@@ -361,6 +361,8 @@ function describe(event: CheckEvent, nameOf: (id: number | null) => string): str
         : `${nameOf(event.by)} caught ${nameOf(event.playerId)}! +${event.cards}`;
     case 'finished':
       return `${nameOf(event.playerId)} finished!`;
+    case 'aceLast':
+      return `${nameOf(event.playerId)} can't finish on an Ace with 2 players: draw one!`;
     case 'eliminated':
       return `${nameOf(event.playerId)} is eliminated`;
     default:

@@ -389,6 +389,38 @@ describe('saying GAME', () => {
   });
 });
 
+describe('a last-card Ace', () => {
+  it('cannot win with 2 players: the turn comes back, so you draw one', () => {
+    const s = table({ hands: { [A]: ['AH'], [B]: ['5C', '4C'] }, top: '5H' });
+    act(s, { type: 'sayGame', playerId: A }, 0);
+    const res = play(s, A, 'AH');
+    expect(res.ok && res.events).toContainEqual({ type: 'aceLast', playerId: A });
+    expect(s.winnerId).toBeNull();
+    expect(handOf(s, A)).toHaveLength(1);
+    expect(turnOf(s)).toBe(B);
+    expect(s.callouts).toHaveLength(0);
+  });
+
+  it('still wins with 3 or more players', () => {
+    const s = table({ hands: { [A]: ['AH'], [B]: ['5C', '4C'], [C]: ['6H', '9S'] }, top: '5H' });
+    act(s, { type: 'sayGame', playerId: A }, 0);
+    play(s, A, 'AH');
+    expect(s.winnerId).toBe(A);
+  });
+
+  it('counts only players still holding cards (elimination)', () => {
+    const s = table({
+      hands: { [A]: ['AH'], [B]: ['5C', '4C'], [C]: [] },
+      top: '5H',
+      settings: { format: 'elimination' },
+    });
+    s.players.find((p) => p.id === C)!.status = 'finished';
+    play(s, A, 'AH');
+    expect(s.players.find((p) => p.id === A)!.status).toBe('playing');
+    expect(handOf(s, A)).toHaveLength(1);
+  });
+});
+
 describe('the bank', () => {
   it('reshuffles the discard pile (keeping the top card) when it runs out', () => {
     const s = table({ hands: { [A]: ['3S', '4S'], [B]: ['5C', '4C'] }, top: '5H', bank: [] });

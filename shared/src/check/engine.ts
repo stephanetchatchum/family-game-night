@@ -23,6 +23,8 @@
  * Defaults chosen where the brief was open (easy to change here):
  *  - After a Joker, the next card must match the Joker's colour.
  *  - Drawing ends your turn (you can't play the card you just drew).
+ *  - Family rule: with only 2 players holding cards, an Ace can't be your winning card.
+ *    It skips the other player, so it's your turn again with no cards: you draw one.
  *  - A penalty draw also ends your turn.
  */
 import {
@@ -159,7 +161,9 @@ export type CheckEvent =
   | { type: 'finished'; playerId: number; place: number }
   | { type: 'eliminated'; playerId: number }
   | { type: 'roundOver'; round: number }
-  | { type: 'matchOver'; winnerId: number };
+  | { type: 'matchOver'; winnerId: number }
+  /** A last-card Ace with 2 players: the turn came back, so they drew instead of winning. */
+  | { type: 'aceLast'; playerId: number };
 
 export type ActResult = { ok: true; events: CheckEvent[] } | { ok: false; reason: string };
 
@@ -435,6 +439,21 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
         events.push({ type: 'commanded', playerId: player.id, suit: action.suit! });
       } else {
         state.commandedSuit = null;
+      }
+
+      // Family rule: with only 2 players holding cards, a last-card Ace can't win. The Ace
+      // skips the other player, so it's your turn again with nothing to play: you draw one.
+      const holding = state.players.filter((p) => p.status === 'playing').length;
+      if (player.hand.length === 0 && c.rank === 'A' && holding === 2) {
+        const other = state.players.find((p) => p.status === 'playing' && p !== player)!;
+        events.push({ type: 'skipped', playerId: other.id });
+        const count = drawCards(state, player, 1, events);
+        events.push({ type: 'drew', playerId: player.id, count, penalty: false });
+        events.push({ type: 'aceLast', playerId: player.id });
+        player.saidCheck = false;
+        player.armedGame = false;
+        state.turn = state.players.indexOf(other);
+        return { ok: true, events };
       }
 
       if (player.hand.length === 0) {

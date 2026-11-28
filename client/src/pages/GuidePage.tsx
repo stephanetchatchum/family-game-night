@@ -165,7 +165,11 @@ export function GuidePage() {
             <b>Say CHECK</b> when you have one card left. Say <b>GAME</b> when you play your last
             card. Forget, and anyone can tap <b>Caught you!</b>: you draw 2.
           </li>
-          <li>You may finish on a special card; its effect still hits the next player.</li>
+          <li>
+            You may finish on a special card; its effect still hits the next player. Except: with
+            only 2 players left holding cards, an <b>Ace can't be your last card</b>. It skips the
+            other player, so it's your turn again with nothing to play, and you draw one.
+          </li>
           <li>
             <b>Single round:</b> first to empty their hand wins. <b>Elimination:</b> the last player
             holding cards each round is out, until one champion is left.
