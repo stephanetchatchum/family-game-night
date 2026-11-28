@@ -75,15 +75,10 @@ Cloudflare now uses **Workers** for new sites (the old "Pages" button is gone). 
    | Deploy command | `npx wrangler deploy` (usually filled in already)                            |
    | Root directory | leave empty                                                                  |
 
-3. Open **Advanced settings → Build variables** and add:
-
-   | Variable          | Value                                               |
-   | ----------------- | --------------------------------------------------- |
-   | `VITE_SERVER_URL` | your Render address from step 3 (no `/` at the end) |
-   | `NODE_VERSION`    | `24`                                                |
-
-   These must be **build** variables (the address is baked into the website when it's built).
-
+3. Put your Render address into the build command (it's baked into the website when it's
+   built; it isn't secret):
+   `npm ci --include=dev && npm run build -w shared && VITE_SERVER_URL=https://YOUR-SERVER.onrender.com npm run build -w client`
+   (Node 24 is picked up from the `.node-version` file in the repo.)
 4. **Deploy**. When it finishes, copy the address, e.g.
    `https://big-mammy-game-night.YOUR-NAME.workers.dev`.
 
