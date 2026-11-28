@@ -15,6 +15,8 @@ import {
   LOBBY_SEND,
   ROOM_NAMES,
   sanitizeAppearance,
+  type CheckSettings,
+  type DropPolicy,
   type Emote,
   type LobbyPlayerView,
   type LobbyView,
@@ -230,5 +232,7 @@ export function useLobby() {
     mute: (userId: number, muted: boolean) => send(LOBBY_SEND.mute, { userId, muted }),
     makeHost: (userId: number) => send(LOBBY_SEND.makeHost, { userId }),
     emote: (kind: Emote) => send(LOBBY_SEND.emote, { kind }),
+    startCheck: (settings: CheckSettings, dropPolicy: DropPolicy) =>
+      send(LOBBY_SEND.startCheck, { settings, dropPolicy }),
   };
 }

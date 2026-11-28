@@ -19,6 +19,8 @@ export const TABLE_SEND = {
   catch: 'catch', // { targetId: number }   "Caught you!"
   rematch: 'rematch', // host/admin, after the match
   endGame: 'endGame', // host/admin, any time
+  /** "I'm listening": sent right after joining, answered with info + your view. */
+  hello: 'hello',
 } as const;
 
 /** Table → browser. */

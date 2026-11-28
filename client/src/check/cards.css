@@ -1,0 +1,101 @@
+.card-face,
+.card-back {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.card-face {
+  padding: 0;
+  color: #1c1426;
+  background: #fffdf7;
+  border: 2px solid #1c1426;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+.card-red {
+  color: #c8241b;
+}
+.card-black {
+  color: #1c1426;
+}
+.card-small {
+  width: 38px;
+  height: 54px;
+  font-size: 13px;
+}
+.card-normal {
+  width: 64px;
+  height: 92px;
+  font-size: 18px;
+}
+.card-big {
+  width: 92px;
+  height: 132px;
+  font-size: 24px;
+}
+.card-corner {
+  position: absolute;
+  top: 6%;
+  left: 9%;
+  text-align: center;
+  font-size: 0.85em;
+}
+.card-corner-bottom {
+  top: auto;
+  left: auto;
+  bottom: 6%;
+  right: 9%;
+  transform: rotate(180deg);
+}
+.card-centre {
+  font-size: 2em;
+}
+.card-joker-star {
+  position: absolute;
+  top: 12%;
+  font-size: 1.6em;
+}
+.card-joker-word {
+  font-size: 0.72em;
+  letter-spacing: 0.05em;
+}
+.card-joker-colour {
+  position: absolute;
+  bottom: 12%;
+  font-size: 0.55em;
+  letter-spacing: 0.08em;
+}
+button.card-face {
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+  touch-action: manipulation;
+}
+.card-face.is-playable {
+  border-color: var(--sun);
+  box-shadow:
+    0 0 0 3px var(--sun),
+    0 4px 0 rgba(0, 0, 0, 0.35);
+  transform: translateY(-8px);
+}
+.card-face.is-dimmed {
+  filter: brightness(0.7) saturate(0.6);
+}
+button.card-face:active {
+  transform: translateY(-2px) scale(0.97);
+}
+.card-back {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.12) 0 4px, transparent 4px 8px),
+    var(--terracotta);
+  border: 2px solid #fffdf7;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}

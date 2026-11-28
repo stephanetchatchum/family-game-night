@@ -3,7 +3,7 @@
  * picks the game and can mute, remove or hand over the host role. Everyone can
  * mark themselves ready, wave and celebrate.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   LOBBY_GAMES,
   KICK_COOLDOWN_MINUTES,
@@ -19,7 +19,13 @@ import { useLobby, type LobbyEvent } from '../lobby/useLobby';
 import { useSettings } from '../settings';
 import { VoicePanel } from '../voice/VoicePanel';
 import { useVoice } from '../voice/useVoice';
+import { CheckSetup } from '../check/CheckSetup';
 import './lobby.css';
+
+// The card table loads only when a game starts.
+const CheckTable = lazy(() =>
+  import('../check/CheckTable').then((m) => ({ default: m.CheckTable })),
+);
 
 interface Props {
   user: PublicUser;
@@ -35,6 +41,11 @@ export function LobbyPage({ user, onSignOut }: Props) {
   const me = players.find((p) => p.userId === user.id);
   const hostId = lobby.view?.hostUserId ?? null;
   const iCanManage = me ? canManageLobby(me, hostId) : false;
+  // The table opens by itself when you're seated; "← Fire" hides it until you go back.
+  const [hiddenTableId, setHiddenTableId] = useState<string | null>(null);
+  const myTableId = me?.tableId || null;
+  const showTable = myTableId !== null && myTableId !== hiddenTableId;
+  const readyFree = players.filter((p) => p.ready && p.connected && !p.tableId).length;
   const voice = useVoice({ mutedByHost: me?.mutedByHost ?? false, myUserId: user.id });
 
   // Removed from the lobby, or moved to another tab: leave voice here too.
@@ -240,6 +251,15 @@ export function LobbyPage({ user, onSignOut }: Props) {
             {me?.ready ? "I'm ready ✓" : "I'm ready"}
           </button>
 
+          {myTableId && !showTable && (
+            <button className="btn btn-primary btn-big" onClick={() => setHiddenTableId(null)}>
+              🃏 Back to your table
+            </button>
+          )}
+          {iCanManage && lobby.view?.selectedGame === 'check' && !myTableId && (
+            <CheckSetup readyCount={readyFree} onDeal={lobby.startCheck} />
+          )}
+
           <div className="emote-row">
             <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('wave')}>
               👋 Wave
@@ -264,6 +284,38 @@ export function LobbyPage({ user, onSignOut }: Props) {
           </div>
         </aside>
       </div>
+      {showTable && (
+        <Suspense fallback={null}>
+          <CheckTable
+            roomId={myTableId}
+            user={user}
+            onLeave={() => setHiddenTableId(myTableId)}
+            voiceControls={
+              voice.status === 'on' || voice.status === 'reconnecting' ? (
+                <>
+                  <button
+                    className="btn btn-ghost btn-small"
+                    onClick={voice.toggleMute}
+                    disabled={
+                      voice.deafened || voice.mic === 'host-muted' || voice.mic === 'blocked'
+                    }
+                    aria-label={voice.mic === 'live' ? 'Mute microphone' : 'Unmute microphone'}
+                  >
+                    {voice.mic === 'live' ? '🎙' : '🔇'}
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-small"
+                    onClick={voice.toggleDeafen}
+                    aria-label={voice.deafened ? 'Undeafen' : 'Deafen'}
+                  >
+                    {voice.deafened ? '🔈' : '🎧'}
+                  </button>
+                </>
+              ) : null
+            }
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -311,6 +363,7 @@ function WhoIsHere({
                 {p.ready && <span className="badge badge-ready">✓ Ready</span>}
                 {!p.connected && <span className="badge">Away</span>}
                 {p.mutedByHost && <span className="badge">🔇 Muted</span>}
+                {p.tableId && <span className="badge">🃏 At a table</span>}
                 {voice.speaking.has(p.userId) && (
                   <span className="badge badge-ready">🗣 Talking</span>
                 )}

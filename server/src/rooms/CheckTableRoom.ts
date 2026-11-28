@@ -135,6 +135,13 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
     this.onMessage(TABLE_SEND.catch, catchBody, (client, b) =>
       this.applyFor(client, (playerId) => ({ type: 'catch', playerId, targetId: b.targetId })),
     );
+    // Messages sent during onJoin can arrive before the browser is listening, so the
+    // browser asks for its first view once it's ready.
+    this.onMessage(TABLE_SEND.hello, emptyBody, (client) => {
+      if (!this.ownsSeat(client)) return;
+      client.send(TABLE_RECEIVE.info, this.info);
+      client.send(TABLE_RECEIVE.view, viewFor(this.game, client.auth!.id));
+    });
     this.onMessage(TABLE_SEND.rematch, emptyBody, (client) => this.rematch(client));
     this.onMessage(TABLE_SEND.endGame, emptyBody, (client) => this.endGame(client));
 
