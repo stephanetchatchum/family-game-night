@@ -19,6 +19,7 @@ export const TABLE_SEND = {
   catch: 'catch', // { targetId: number }   "Caught you!"
   rematch: 'rematch', // host/admin, after the match
   endGame: 'endGame', // host/admin, any time
+  react: 'react', // { emoji: TableReaction }  quick reaction, everyone at the table sees it
   /** "I'm listening": sent right after joining, answered with info + your view. */
   hello: 'hello',
 } as const;
@@ -30,7 +31,12 @@ export const TABLE_RECEIVE = {
   events: 'events', // CheckEvent[] (for animations and toasts)
   refused: 'refused', // { reason: string } (an action wasn't allowed)
   ended: 'ended', // { by: string | null } (host ended the game)
+  reaction: 'reaction', // { userId: number, emoji: TableReaction }
 } as const;
+
+/** Quick reactions at the table (no free text in games: voice is for talking). */
+export const TABLE_REACTIONS = ['😂', '👏', '😮', '🔥'] as const;
+export type TableReaction = (typeof TABLE_REACTIONS)[number];
 
 /** What happens when a player's connection drops on their turn. */
 export type DropPolicy = 'bot' | 'auto-draw';

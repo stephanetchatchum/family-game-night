@@ -137,10 +137,18 @@ function SeatedCharacter({
   // Play an emote (wave / celebrate) briefly when one arrives.
   const emoteKind = player.emote?.kind;
   const emoteKey = player.emote?.key;
+  /** The 👋 / 🎉 bubble shown above their head during an emote. */
+  const [bubble, setBubble] = useState<{ kind: 'wave' | 'celebrate'; key: number } | null>(null);
   useEffect(() => {
     if (!emoteKind || !emoteKey) return;
-    const start = setTimeout(() => setAnimation(emoteKind), 0);
-    const stop = setTimeout(() => setAnimation('idle'), 1600);
+    const start = setTimeout(() => {
+      setAnimation(emoteKind);
+      setBubble({ kind: emoteKind, key: emoteKey });
+    }, 0);
+    const stop = setTimeout(() => {
+      setAnimation('idle');
+      setBubble(null);
+    }, 1800);
     return () => {
       clearTimeout(start);
       clearTimeout(stop);
@@ -172,6 +180,11 @@ function SeatedCharacter({
           facing={facing}
           height={height}
         />
+        {bubble && (
+          <span key={bubble.key} className={`emote-bubble emote-${bubble.kind}`} aria-hidden="true">
+            {bubble.kind === 'wave' ? '👋' : '🎉'}
+          </span>
+        )}
       </div>
       <div className={`name-tag${player.ready ? ' is-ready' : ''}${away ? ' is-away' : ''}`}>
         {player.isHost && <span aria-label="host">👑 </span>}

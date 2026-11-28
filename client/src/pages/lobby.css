@@ -553,3 +553,10 @@
     height: 42dvh;
   }
 }
+
+.setup-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--cream-muted);
+}

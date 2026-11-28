@@ -41,11 +41,15 @@ export function CheckSetup({ readyCount, onDeal }: Props) {
         <summary>Check Game rules</summary>
         <SetupFields s={s} set={set} dropPolicy={dropPolicy} setDropPolicy={setDropPolicy} />
       </details>
-      <button className="btn btn-primary btn-big" onClick={deal} disabled={readyCount < 2}>
-        {readyCount < 2
-          ? 'Waiting for 2 ready cousins…'
-          : `🃏 Deal the cards (${readyCount} ready)`}
-      </button>
+      {readyCount < 2 ? (
+        <p className="setup-hint">
+          The deal button appears when 2 cousins are ready ({readyCount} so far).
+        </p>
+      ) : (
+        <button className="btn btn-primary btn-big" onClick={deal}>
+          🃏 Deal the cards ({readyCount} ready)
+        </button>
+      )}
     </div>
   );
 }

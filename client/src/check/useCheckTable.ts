@@ -12,6 +12,7 @@ import {
   type CheckView,
   type Suit,
   type TableInfo,
+  type TableReaction,
 } from '@fgn/shared';
 import { getToken } from '../api';
 import { SERVER_URL } from '../config';
@@ -27,6 +28,9 @@ export function useCheckTable(roomId: string) {
   /** Recent game events (for toasts and little animations). */
   const [events, setEvents] = useState<{ key: number; event: CheckEvent }[]>([]);
   const [refused, setRefused] = useState<{ key: number; reason: string } | null>(null);
+  const [reactions, setReactions] = useState<
+    { key: number; userId: number; emoji: TableReaction }[]
+  >([]);
   const roomRef = useRef<Room | null>(null);
 
   useEffect(() => {
@@ -68,6 +72,9 @@ export function useCheckTable(roomId: string) {
         setRefused({ key: Date.now(), reason: r.reason }),
       );
       room.onMessage(TABLE_RECEIVE.ended, (m: { by: string | null }) => setEndedBy(m.by));
+      room.onMessage(TABLE_RECEIVE.reaction, (r: { userId: number; emoji: TableReaction }) =>
+        setReactions((old) => [...old.slice(-10), { ...r, key: Date.now() + Math.random() }]),
+      );
       room.send(TABLE_SEND.hello); // now listening: ask for the table and our cards
       room.onDrop(() => setStatus('reconnecting'));
       room.onReconnect(() => {
@@ -101,6 +108,8 @@ export function useCheckTable(roomId: string) {
     endedBy,
     events,
     refused,
+    reactions,
+    react: (emoji: TableReaction) => send(TABLE_SEND.react, { emoji }),
     play: (cardId: string, suit?: Suit) =>
       send(TABLE_SEND.play, suit ? { cardId, suit } : { cardId }),
     draw: () => send(TABLE_SEND.draw),

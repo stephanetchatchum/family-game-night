@@ -3,8 +3,15 @@
  * your hand and the big CHECK / GAME buttons at the bottom.
  * Everything shown comes from the server's private view; this screen decides nothing.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { SUITS, type Card, type CheckEvent, type PublicUser, type Suit } from '@fgn/shared';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  SUITS,
+  TABLE_REACTIONS,
+  type Card,
+  type CheckEvent,
+  type PublicUser,
+  type Suit,
+} from '@fgn/shared';
 import { Celebration } from '../components/Celebration';
 import { Character } from '../components/Character';
 import { CardBack, CardFace, SUIT_NAME, SUIT_SYMBOL, cardShort } from './CardFace';
@@ -45,6 +52,19 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
     return (id: number | null | undefined) =>
       id === user.id ? 'You' : (names.get(id ?? -1) ?? 'Someone');
   }, [info, user.id]);
+
+  // A little buzz when it becomes your turn (Android; iPhones ignore it).
+  const myTurnNow = !!view && view.phase === 'playing' && view.turnPlayerId === user.id;
+  useEffect(() => {
+    if (myTurnNow) navigator.vibrate?.(60);
+  }, [myTurnNow]);
+
+  // The last few cards played, to draw a messy discard pile under the top card.
+  const playedEvents = table.events.filter(
+    (e): e is { key: number; event: Extract<CheckEvent, { type: 'played' }> } =>
+      e.event.type === 'played',
+  );
+  const lastPlayedBy = playedEvents.at(-1)?.event.playerId;
 
   if (table.status === 'error' && !view) {
     return (
@@ -165,6 +185,7 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
               className={`opponent${p.isTurn ? ' is-turn' : ''}${seat.connected ? '' : ' is-away'}`}
             >
               <Character appearance={seat.appearance} height={44} />
+              <Reaction reactions={table.reactions} userId={id} now={now} />
               <span className="opponent-name">
                 {seat.nickname}
                 {seat.bot && <span title="A bot is playing while they're away"> 🤖</span>}
@@ -204,7 +225,10 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
           disabled={!myTurn || view.phase !== 'playing' || frozen}
           aria-label={view.pendingDraw > 0 ? `Take ${view.pendingDraw} cards` : 'Draw a card'}
         >
-          <CardBack size="big" />
+          <span className="bank-stack">
+            <CardBack size="big" />
+            <CardBack size="big" />
+          </span>
           <span className="bank-label">
             {myTurn && view.pendingDraw > 0
               ? `Take ${view.pendingDraw}`
@@ -214,14 +238,34 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
           </span>
         </button>
         <div className="discard">
-          {view.top && <CardFace card={view.top} size="big" />}
+          <div className="discard-pile">
+            {playedEvents
+              .slice(-4, -1)
+              .filter((e) => e.event.card.id !== view.top?.id)
+              .map((e) => (
+                <span key={e.key} className="pile-under" style={tilt(e.event.card.id)}>
+                  <CardFace card={e.event.card} size="big" />
+                </span>
+              ))}
+            {view.top && (
+              <span
+                key={view.discardCount}
+                className={`pile-top ${lastPlayedBy === user.id ? 'from-me' : 'from-them'}`}
+                style={tilt(view.top.id)}
+              >
+                <CardFace card={view.top} size="big" />
+              </span>
+            )}
+          </div>
           {view.commandedSuit && (
-            <span className={`rule-chip suit-${view.commandedSuit}`}>
+            <span key={view.commandedSuit} className={`rule-chip pop suit-${view.commandedSuit}`}>
               {SUIT_SYMBOL[view.commandedSuit]} {SUIT_NAME[view.commandedSuit]} rule
             </span>
           )}
           {view.pendingDraw > 0 && (
-            <span className="rule-chip penalty-chip">+{view.pendingDraw}</span>
+            <span key={view.pendingDraw} className="rule-chip pop penalty-chip">
+              +{view.pendingDraw}
+            </span>
           )}
         </div>
       </section>
@@ -231,6 +275,14 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
       </p>
 
       <EventFeed events={table.events} nameOf={nameOf} />
+      <div className="reaction-bar" aria-label="Quick reactions">
+        <Reaction reactions={table.reactions} userId={user.id} now={now} />
+        {TABLE_REACTIONS.map((emoji) => (
+          <button key={emoji} className="reaction-btn" onClick={() => table.react(emoji)}>
+            {emoji}
+          </button>
+        ))}
+      </div>
       {table.refused && (
         <p key={table.refused.key} className="refused-toast" role="alert">
           {table.refused.reason}
@@ -256,14 +308,19 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
             </button>
           </div>
           <div className="my-hand" aria-label="Your cards">
-            {hand.map((card) => (
-              <CardFace
+            {hand.map((card, i) => (
+              <span
                 key={card.id}
-                card={card}
-                playable={view.playable.includes(card.id)}
-                dimmed={myTurn && !view.playable.includes(card.id)}
-                onClick={() => tapCard(card)}
-              />
+                className="hand-slot"
+                style={{ '--i': i, '--n': hand.length } as CSSProperties}
+              >
+                <CardFace
+                  card={card}
+                  playable={view.playable.includes(card.id)}
+                  dimmed={myTurn && !view.playable.includes(card.id)}
+                  onClick={() => tapCard(card)}
+                />
+              </span>
             ))}
           </div>
         </section>
@@ -473,5 +530,31 @@ function TableMessage({
         Back to the fire
       </button>
     </div>
+  );
+}
+
+/** A small, repeatable tilt per card, so the discard pile looks hand-thrown. */
+function tilt(cardId: string): CSSProperties {
+  let h = 0;
+  for (const ch of cardId) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return { '--tilt': `${(h % 21) - 10}deg`, '--shift': `${(h % 9) - 4}px` } as CSSProperties;
+}
+
+/** The latest reaction from one player, floating up for a couple of seconds. */
+function Reaction({
+  reactions,
+  userId,
+  now,
+}: {
+  reactions: { key: number; userId: number; emoji: string }[];
+  userId: number;
+  now: number;
+}) {
+  const latest = [...reactions].reverse().find((r) => r.userId === userId);
+  if (!latest || now - latest.key > 2500) return null;
+  return (
+    <span key={latest.key} className="reaction-float" aria-hidden="true">
+      {latest.emoji}
+    </span>
   );
 }

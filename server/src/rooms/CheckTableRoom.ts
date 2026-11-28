@@ -16,6 +16,7 @@ import {
   SUITS,
   TABLE_CLOSE,
   TABLE_RECEIVE,
+  TABLE_REACTIONS,
   TABLE_SEND,
   act,
   botAction,
@@ -69,6 +70,7 @@ const suitBody = z.object({ suit: z.enum(SUITS) });
 const playBody = z.object({ cardId: z.string().max(4), suit: z.enum(SUITS).optional() });
 const catchBody = z.object({ targetId: z.number().int().positive() });
 const emptyBody = z.unknown();
+const reactBody = z.object({ emoji: z.enum(TABLE_REACTIONS) });
 
 export class CheckTableRoom extends Room<{ client: TableClient }> {
   override maxClients = 12; // 6 seats, plus room for a cousin replacing their own old connection
@@ -83,6 +85,7 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
   private emptySince: number | null = null;
   /** Set while the table is closing, so nobody's seat is held for reconnection. */
   private closing = false;
+  private lastReactionAt = new Map<number, number>();
 
   override onCreate(options: CreateTableOptions): void {
     if (options?.serverKey !== TABLE_SERVER_KEY) {
@@ -141,6 +144,15 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
       if (!this.ownsSeat(client)) return;
       client.send(TABLE_RECEIVE.info, this.info);
       client.send(TABLE_RECEIVE.view, viewFor(this.game, client.auth!.id));
+    });
+    // Quick reactions: at most one per second each, so nobody can flood the table.
+    this.onMessage(TABLE_SEND.react, reactBody, (client, { emoji }) => {
+      const userId = this.seatOf(client);
+      if (userId === null) return;
+      const now = Date.now();
+      if (now - (this.lastReactionAt.get(userId) ?? 0) < 1000) return;
+      this.lastReactionAt.set(userId, now);
+      this.broadcast(TABLE_RECEIVE.reaction, { userId, emoji });
     });
     this.onMessage(TABLE_SEND.rematch, emptyBody, (client) => this.rematch(client));
     this.onMessage(TABLE_SEND.endGame, emptyBody, (client) => this.endGame(client));

@@ -314,3 +314,169 @@
     font-size: 15px;
   }
 }
+
+/* ================= polish: piles, motion, reactions ================= */
+
+/* Felt with a subtle Ndop-style trim around the playing area. */
+.table-centre {
+  position: relative;
+  margin: 4px auto;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.06), transparent 70%);
+  box-shadow:
+    inset 0 0 0 3px rgba(44, 62, 107, 0.9),
+    inset 0 0 0 5px rgba(239, 230, 210, 0.35);
+}
+
+/* The bank: a small stack. */
+.bank-stack {
+  position: relative;
+  display: inline-block;
+}
+.bank-stack .card-back + .card-back {
+  position: absolute;
+  left: 4px;
+  top: -4px;
+}
+.bank.is-active .bank-stack {
+  animation: bank-breathe 1.4s ease-in-out infinite;
+}
+@keyframes bank-breathe {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* The discard pile: the last few cards, each a little tilted. */
+.discard-pile {
+  position: relative;
+  width: 92px;
+  height: 132px;
+}
+.pile-under,
+.pile-top {
+  position: absolute;
+  inset: 0;
+  transform: translateX(var(--shift, 0)) rotate(var(--tilt, 0deg));
+}
+.pile-under {
+  filter: brightness(0.82);
+}
+.pile-top.from-me {
+  animation: fly-from-me 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+.pile-top.from-them {
+  animation: fly-from-them 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+@keyframes fly-from-me {
+  from {
+    transform: translate(0, 220px) rotate(-25deg) scale(0.8);
+    opacity: 0.4;
+  }
+}
+@keyframes fly-from-them {
+  from {
+    transform: translate(0, -200px) rotate(20deg) scale(0.6);
+    opacity: 0.4;
+  }
+}
+
+/* Chips pop when they change (new suit rules, penalty grows). */
+.rule-chip.pop {
+  animation: chip-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.penalty-chip {
+  font-size: 1.2rem;
+}
+@keyframes chip-pop {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+/* Your turn: the status line glows. */
+.table-status.is-mine {
+  text-shadow: 0 0 12px rgba(245, 192, 74, 0.6);
+}
+
+/* Your hand: a gentle fan, cards overlap when there are many. */
+.my-hand {
+  align-items: flex-end;
+  padding-top: 18px;
+}
+.hand-slot {
+  flex: none;
+  margin-left: calc(var(--n) * -2.2px);
+  transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 3deg));
+  transform-origin: 50% 120%;
+  animation: deal-in 0.35s ease-out backwards;
+  animation-delay: calc(var(--i) * 40ms);
+}
+.hand-slot:first-child {
+  margin-left: 0;
+}
+@keyframes deal-in {
+  from {
+    opacity: 0;
+    translate: 0 -160px;
+    scale: 0.6;
+  }
+}
+
+/* Quick reactions. */
+.reaction-bar {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.reaction-btn {
+  font-size: 1.4rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 241, 220, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.reaction-btn:active {
+  transform: scale(0.9);
+}
+.opponent {
+  position: relative;
+}
+.reaction-float {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  z-index: 3;
+  font-size: 2rem;
+  pointer-events: none;
+  animation: reaction-up 2.4s ease-out forwards;
+}
+@keyframes reaction-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.25);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -48px) scale(1);
+  }
+}
+
+/* Low data mode / reduced motion: keep it calm. */
+.low-data .pile-top,
+.low-data .hand-slot,
+.low-data .bank-stack {
+  animation: none !important;
+}

@@ -177,6 +177,24 @@ describe('playing at a table', () => {
   });
 });
 
+describe('reactions', () => {
+  it('shows a reaction to everyone, but not more than one a second', async () => {
+    const { cousins, roomId } = await startTable(2);
+    const a = await sit(cousins[0]!.token, roomId);
+    const b = await sit(cousins[1]!.token, roomId);
+    const seen: { userId: number; emoji: string }[] = [];
+    b.room.onMessage(TABLE_RECEIVE.reaction, (r: { userId: number; emoji: string }) =>
+      seen.push(r),
+    );
+    a.room.send(TABLE_SEND.react, { emoji: '😂' });
+    a.room.send(TABLE_SEND.react, { emoji: '🔥' }); // too soon: dropped
+    a.room.send(TABLE_SEND.react, { emoji: '<script>' }); // not allowed: dropped
+    await until(() => seen.length >= 1);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seen).toEqual([{ userId: cousins[0]!.id, emoji: '😂' }]);
+  });
+});
+
 describe('away players and points', () => {
   it('bots finish the game for players who never arrive, and points are saved', async () => {
     Object.assign(tableTiming, { tickMs: 10, dropTimeoutMs: 0 });
