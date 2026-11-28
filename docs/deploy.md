@@ -2,13 +2,13 @@
 
 About an hour, all free, no credit card. You'll end up with:
 
-| Piece       | Service                      | Address (example)                                    |
-| ----------- | ---------------------------- | ---------------------------------------------------- |
-| Code        | GitHub (private repo)        | github.com/you/family-game-night                     |
-| Database    | Neon (Postgres)              | —                                                    |
-| Game server | Render                       | `https://fgn-game-server.onrender.com`               |
+| Piece       | Service                      | Address (example)                                 |
+| ----------- | ---------------------------- | ------------------------------------------------- |
+| Code        | GitHub (private repo)        | github.com/you/family-game-night                  |
+| Database    | Neon (Postgres)              | —                                                 |
+| Game server | Render                       | `https://fgn-game-server.onrender.com`            |
 | Website     | Cloudflare Pages             | `https://family-game-night.YOUR-NAME.workers.dev` |
-| Voice       | LiveKit Cloud (already done) | —                                                    |
+| Voice       | LiveKit Cloud (already done) | —                                                 |
 
 Do the steps in order: each one needs an address from the one before.
 **Never paste secrets into chat, GitHub or the WhatsApp group.** They only go into the
@@ -70,7 +70,7 @@ Cloudflare now uses **Workers** for new sites (the old "Pages" button is gone). 
 
    | Setting        | Value                                                                        |
    | -------------- | ---------------------------------------------------------------------------- |
-   | Project name   | `family-game-night` (becomes part of the address)                         |
+   | Project name   | `family-game-night` (becomes part of the address)                            |
    | Build command  | `npm ci --include=dev && npm run build -w shared && npm run build -w client` |
    | Deploy command | `npx wrangler deploy` (usually filled in already)                            |
    | Root directory | leave empty                                                                  |

@@ -2,7 +2,7 @@
  * Builds the whole server (HTTP routes + realtime rooms) on one port.
  * Used by index.ts for real, and by the tests.
  */
-import { Server } from '@colyseus/core';
+import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ROOM_NAMES } from '@fgn/shared';
 import type { Config } from './config.js';
@@ -19,6 +19,19 @@ export function createGameServer(
 ): Server {
   lobbyServices.db = db;
   lobbyServices.voice = voice;
+
+  // Colyseus adds its own "any website may call me" headers to every response.
+  // Replace that with our rule: only our own website (CLIENT_ORIGINS), or any site
+  // during local development so phones on your Wi-Fi can test.
+  delete (matchMaker.controller.DEFAULT_CORS_HEADERS as Record<string, string>)[
+    'Access-Control-Allow-Origin'
+  ];
+  matchMaker.controller.getCorsHeaders = (headers: Headers): Record<string, string> => {
+    const origin = headers.get('origin');
+    const allowed =
+      origin && (config.env === 'development' || config.clientOrigins.includes(origin));
+    return allowed ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  };
 
   const gameServer = new Server({
     transport: new WebSocketTransport({

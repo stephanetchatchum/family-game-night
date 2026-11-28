@@ -40,7 +40,11 @@ let endpoint: string;
 const openRooms: Room[] = [];
 
 beforeAll(async () => {
-  const config = loadConfig({ NODE_ENV: 'test', FAMILY_CODE: 'TEST-FAMILY-42' });
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    FAMILY_CODE: 'TEST-FAMILY-42',
+    CLIENT_ORIGINS: 'https://our-site.example',
+  });
   db = await openDb(config);
   gameServer = createGameServer(config, db, fakeVoice);
   await gameServer.listen(0); // any free port
@@ -308,5 +312,28 @@ describe('voice', () => {
     await until(() => player(roomHost, cousin.id) !== undefined);
     roomHost.send(LOBBY_SEND.kick, { userId: cousin.id });
     await until(() => voiceCalls.includes(`remove ${cousin.id}`));
+  });
+});
+
+describe('which websites may call the server', () => {
+  async function allowOrigin(path: string, origin: string, method = 'GET') {
+    const res = await fetch(`${endpoint}${path}`, { method, headers: { Origin: origin } });
+    return res.headers.get('access-control-allow-origin');
+  }
+
+  it('allows our own website, on the API and on the realtime routes', async () => {
+    expect(await allowOrigin('/api/health', 'https://our-site.example')).toBe(
+      'https://our-site.example',
+    );
+    expect(
+      await allowOrigin('/matchmake/joinOrCreate/lobby', 'https://our-site.example', 'OPTIONS'),
+    ).toBe('https://our-site.example');
+  });
+
+  it('refuses any other website', async () => {
+    expect(await allowOrigin('/api/health', 'https://evil.example')).toBeNull();
+    expect(
+      await allowOrigin('/matchmake/joinOrCreate/lobby', 'https://evil.example', 'OPTIONS'),
+    ).toBeNull();
   });
 });
