@@ -102,12 +102,9 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
     return mine === -1 ? ids : [...ids.slice(mine + 1), ...ids.slice(0, mine)];
   })();
 
-  const canSayCheck =
-    myCallout?.kind === 'check' ||
-    (myTurn && hand.length === 2 && !view.youSaidCheck && view.settings.checkPenalty > 0);
-  const canSayGame =
-    myCallout?.kind === 'game' ||
-    (hand.length === 1 && !view.youArmedGame && view.settings.gamePenalty > 0);
+  // CHECK once you're down to one card, GAME once your last card is played.
+  const canSayCheck = myCallout?.kind === 'check';
+  const canSayGame = myCallout?.kind === 'game';
 
   const tapCard = (card: Card) => {
     if (!view.playable.includes(card.id)) return;
@@ -321,18 +318,18 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
         <section className="my-area">
           <div className="call-buttons">
             <button
-              className={`btn call-btn${myCallout?.kind === 'check' ? ' is-urgent' : ''}${view.youSaidCheck ? ' is-said' : ''}`}
+              className={`btn call-btn${myCallout?.kind === 'check' ? ' is-urgent' : ''}`}
               onClick={table.sayCheck}
               disabled={!canSayCheck}
             >
-              {view.youSaidCheck ? 'CHECK ✓' : 'CHECK'}
+              CHECK
             </button>
             <button
-              className={`btn call-btn call-game${myCallout?.kind === 'game' ? ' is-urgent' : ''}${view.youArmedGame ? ' is-said' : ''}`}
+              className={`btn call-btn call-game${myCallout?.kind === 'game' ? ' is-urgent' : ''}`}
               onClick={table.sayGame}
               disabled={!canSayGame}
             >
-              {view.youArmedGame ? 'GAME ✓' : 'GAME'}
+              GAME
             </button>
           </div>
           <div className="my-hand" aria-label="Your cards">

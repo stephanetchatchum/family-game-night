@@ -13,7 +13,7 @@
  *  - Stacking (host option, on by default): answer a 7/Joker with a 7/Joker and the
  *    draw adds up. Style "any" (default) or "colour" (red answers red, black answers black).
  *  - Jack cancels a penalty (host option, off by default): the Jack then names no suit.
- *  - Say CHECK with one card left, GAME when playing your last card. Forgetting costs
+ *  - Say CHECK once you're down to one card, GAME once you've played your last. Forgetting costs
  *    cards (host option). There's a short grace window for slow phones; after it, any
  *    player can tap "Caught you!", and if nobody does, the penalty applies anyway.
  *  - Bank runs out: shuffle the discard pile back in (keeping the top card).
@@ -94,10 +94,6 @@ export interface CheckPlayer {
   hand: Card[];
   /** playing = still holding cards this round; finished = emptied hand; eliminated = out of the match. */
   status: 'playing' | 'finished' | 'eliminated';
-  /** Said CHECK in advance (while holding 2 cards on their turn). */
-  saidCheck: boolean;
-  /** Said GAME in advance (while holding 1 card). */
-  armedGame: boolean;
 }
 
 export interface Callout {
@@ -189,8 +185,6 @@ export function createCheckGame(
       id,
       hand: [],
       status: 'playing',
-      saidCheck: false,
-      armedGame: false,
     })),
     turn: 0,
     starter: 0,
@@ -228,8 +222,6 @@ function dealRound(state: CheckState, starter: number): void {
     }
     p.status = 'playing';
     p.hand = state.bank.splice(0, state.settings.handSize);
-    p.saidCheck = false;
-    p.armedGame = false;
   }
   // First card: specials have no effect, except a Jack lets the first player name the suit.
   state.discard.push(state.bank.shift()!);
@@ -323,8 +315,6 @@ function advanceTurn(state: CheckState, fromIndex: number, skip: boolean, events
 /** Someone emptied their hand (and said GAME). */
 function finishPlayer(state: CheckState, player: CheckPlayer, skip: boolean, events: CheckEvent[]) {
   player.status = 'finished';
-  player.saidCheck = false;
-  player.armedGame = false;
   state.callouts = state.callouts.filter((c) => c.playerId !== player.id);
   state.roundFinishers.push(player.id);
   events.push({ type: 'finished', playerId: player.id, place: state.roundFinishers.length });
@@ -369,8 +359,6 @@ function applyPenalty(
   if (!player) return;
   const count = callout.kind === 'check' ? state.settings.checkPenalty : state.settings.gamePenalty;
   const drawn = drawCards(state, player, count, events);
-  player.saidCheck = false;
-  player.armedGame = false;
   events.push({ type: 'caught', by, playerId: player.id, kind: callout.kind, cards: drawn });
   if (callout.kind === 'game') {
     // The finish doesn't count. Play resumes after the player's (already played) card.
@@ -450,15 +438,12 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
         const count = drawCards(state, player, 1, events);
         events.push({ type: 'drew', playerId: player.id, count, penalty: false });
         events.push({ type: 'aceLast', playerId: player.id });
-        player.saidCheck = false;
-        player.armedGame = false;
         state.turn = state.players.indexOf(other);
         return { ok: true, events };
       }
 
       if (player.hand.length === 0) {
-        if (state.settings.gamePenalty === 0 || player.armedGame) {
-          if (player.armedGame) events.push({ type: 'saidGame', playerId: player.id });
+        if (state.settings.gamePenalty === 0) {
           finishPlayer(state, player, skip, events);
         } else {
           // Last card without GAME: freeze the table for the grace window.
@@ -474,7 +459,7 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
         return { ok: true, events };
       }
 
-      if (player.hand.length === 1 && state.settings.checkPenalty > 0 && !player.saidCheck) {
+      if (player.hand.length === 1 && state.settings.checkPenalty > 0) {
         state.callouts.push({
           kind: 'check',
           playerId: player.id,
@@ -484,8 +469,6 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
           skipAfter: false,
         });
       }
-      if (player.hand.length !== 1) player.saidCheck = false;
-      player.armedGame = false;
       advanceTurn(state, state.turn, skip, events);
       return { ok: true, events };
     }
@@ -498,8 +481,6 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
       const count = drawCards(state, player, penalty ? state.pendingDraw : 1, events);
       state.pendingDraw = 0;
       state.pendingColour = null;
-      player.saidCheck = false;
-      player.armedGame = false;
       // More cards now: a CHECK they forgot no longer matters.
       state.callouts = state.callouts.filter((c) => c.playerId !== player.id);
       events.push({ type: 'drew', playerId: player.id, count, penalty });
@@ -515,14 +496,7 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
         events.push({ type: 'saidCheck', playerId: player.id });
         return { ok: true, events };
       }
-      const myTurn = state.players[state.turn]?.id === player.id;
-      if (player.hand.length === 2 && myTurn && player.status === 'playing') {
-        player.saidCheck = true; // said in advance, before playing the second-to-last card
-        events.push({ type: 'saidCheck', playerId: player.id });
-        return { ok: true, events };
-      }
-      if (player.hand.length === 1) return { ok: true, events }; // already fine
-      return fail('Say CHECK when you have one card left.');
+      return fail('Say CHECK once you have one card left.');
     }
 
     case 'sayGame': {
@@ -533,11 +507,7 @@ export function act(state: CheckState, action: CheckAction, now: number): ActRes
         finishPlayer(state, player, callout.skipAfter, events);
         return { ok: true, events };
       }
-      if (player.hand.length === 1 && player.status === 'playing') {
-        player.armedGame = true; // said in advance, before playing the last card
-        return { ok: true, events };
-      }
-      return fail('Say GAME when you play your last card.');
+      return fail('Say GAME once you have played your last card.');
     }
 
     case 'catch': {

@@ -201,9 +201,6 @@
 .call-game {
   background: var(--ember);
 }
-.call-btn.is-said {
-  background: var(--leaf);
-}
 .call-btn.is-urgent {
   animation: urgent 0.5s ease-in-out infinite alternate;
 }

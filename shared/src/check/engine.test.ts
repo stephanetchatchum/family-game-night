@@ -252,11 +252,11 @@ describe('saying CHECK', () => {
     expect(s.callouts).toHaveLength(0);
   });
 
-  it('can be said in advance, on your turn with two cards', () => {
+  it('cannot be said early, while you still hold two cards', () => {
     const s = twoCards();
-    expect(act(s, { type: 'sayCheck', playerId: A }, 0).ok).toBe(true);
-    play(s, A, '9H');
-    expect(s.callouts).toHaveLength(0);
+    expect(act(s, { type: 'sayCheck', playerId: A }, 0).ok).toBe(false);
+    play(s, A, '9H', {}, 0);
+    expect(s.callouts).toHaveLength(1);
   });
 
   it('cannot be caught during the grace window (slow phones are safe)', () => {
@@ -330,10 +330,15 @@ describe('saying GAME', () => {
   const lastCard = (settings: Partial<CheckSettings> = {}) =>
     table({ hands: { [A]: ['9H'], [B]: ['5C', '4C'], [C]: ['6H', '9S'] }, top: '5H', settings });
 
-  it('said in advance: playing the last card wins', () => {
+  it('cannot be said early, while you still hold your last card', () => {
     const s = lastCard();
-    expect(act(s, { type: 'sayGame', playerId: A }, 0).ok).toBe(true);
-    const res = play(s, A, '9H');
+    expect(act(s, { type: 'sayGame', playerId: A }, 0).ok).toBe(false);
+  });
+
+  it('said after the last card: you win', () => {
+    const s = lastCard();
+    play(s, A, '9H', {}, 0);
+    const res = act(s, { type: 'sayGame', playerId: A }, 1000);
     expect(res.ok && res.events).toContainEqual({ type: 'matchOver', winnerId: A });
     expect(s.phase).toBe('match-over');
   });
@@ -370,8 +375,8 @@ describe('saying GAME', () => {
       top: '5H',
       settings: { format: 'elimination' },
     });
-    act(s, { type: 'sayGame', playerId: A }, 0);
-    play(s, A, '7H');
+    play(s, A, '7H', {}, 0);
+    act(s, { type: 'sayGame', playerId: A }, 100);
     expect(s.players.find((p) => p.id === A)!.status).toBe('finished');
     expect(turnOf(s)).toBe(B);
     expect(s.pendingDraw).toBe(2);
@@ -392,7 +397,6 @@ describe('saying GAME', () => {
 describe('a last-card Ace', () => {
   it('cannot win with 2 players: the turn comes back, so you draw one', () => {
     const s = table({ hands: { [A]: ['AH'], [B]: ['5C', '4C'] }, top: '5H' });
-    act(s, { type: 'sayGame', playerId: A }, 0);
     const res = play(s, A, 'AH');
     expect(res.ok && res.events).toContainEqual({ type: 'aceLast', playerId: A });
     expect(s.winnerId).toBeNull();
@@ -403,8 +407,8 @@ describe('a last-card Ace', () => {
 
   it('still wins with 3 or more players', () => {
     const s = table({ hands: { [A]: ['AH'], [B]: ['5C', '4C'], [C]: ['6H', '9S'] }, top: '5H' });
-    act(s, { type: 'sayGame', playerId: A }, 0);
-    play(s, A, 'AH');
+    play(s, A, 'AH', {}, 0);
+    act(s, { type: 'sayGame', playerId: A }, 100);
     expect(s.winnerId).toBe(A);
   });
 
@@ -441,8 +445,8 @@ describe('the bank', () => {
 describe('round formats', () => {
   it('single round: winner, then everyone else by fewest cards', () => {
     const s = table({ hands: { [A]: ['9H'], [B]: ['5C', '4C', '2D'], [C]: ['6H'] }, top: '5H' });
-    act(s, { type: 'sayGame', playerId: A }, 0);
-    play(s, A, '9H');
+    play(s, A, '9H', {}, 0);
+    act(s, { type: 'sayGame', playerId: A }, 100);
     expect(finishOrder(s)).toEqual([A, C, B]);
   });
 
@@ -452,10 +456,10 @@ describe('round formats', () => {
       top: '5H',
       settings: { format: 'elimination' },
     });
-    act(s, { type: 'sayGame', playerId: A }, 0);
-    play(s, A, '9H'); // A finishes first
-    act(s, { type: 'sayGame', playerId: B }, 0);
-    play(s, B, '9S'); // B finishes; C is left holding cards
+    play(s, A, '9H', {}, 0); // A finishes first
+    act(s, { type: 'sayGame', playerId: A }, 100);
+    play(s, B, '9S', {}, 0); // B finishes; C is left holding cards
+    act(s, { type: 'sayGame', playerId: B }, 100);
     expect(s.players.find((p) => p.id === C)!.status).toBe('eliminated');
     expect(s.phase).toBe('round-over');
 
@@ -470,8 +474,8 @@ describe('round formats', () => {
     first.hand = [card('9C')];
     s.discard = [card('5C')];
     s.phase = 'playing';
-    act(s, { type: 'sayGame', playerId: first.id }, 0);
-    play(s, first.id, '9C');
+    play(s, first.id, '9C', {}, 0);
+    act(s, { type: 'sayGame', playerId: first.id }, 100);
     expect(s.phase).toBe('match-over');
     const runnerUp = first.id === A ? B : A;
     expect(finishOrder(s)).toEqual([first.id, runnerUp, C]);

@@ -42,9 +42,6 @@ export interface CheckView {
     stage: 'grace' | 'catchable';
     catchUntil: number | null;
   }[];
-  /** Did you already say CHECK / GAME in advance? */
-  youSaidCheck: boolean;
-  youArmedGame: boolean;
   winnerId: number | null;
   roundFinishers: number[];
   eliminatedOrder: number[];
@@ -82,8 +79,6 @@ export function viewFor(state: CheckState, viewerId: number): CheckView {
       stage: c.stage,
       catchUntil: c.catchUntil,
     })),
-    youSaidCheck: me?.saidCheck ?? false,
-    youArmedGame: me?.armedGame ?? false,
     winnerId: state.winnerId,
     roundFinishers: [...state.roundFinishers],
     eliminatedOrder: [...state.eliminatedOrder],
@@ -116,12 +111,6 @@ export function botAction(state: CheckState, playerId: number): CheckAction | nu
 
   const playable = me.hand.filter((c) => canPlayCard(state, c));
   if (playable.length === 0) return { type: 'draw', playerId };
-  if (me.hand.length === 2 && state.settings.checkPenalty > 0 && !me.saidCheck) {
-    return { type: 'sayCheck', playerId };
-  }
-  if (me.hand.length === 1 && state.settings.gamePenalty > 0 && !me.armedGame) {
-    return { type: 'sayGame', playerId };
-  }
   // Keep wild cards for later: play an ordinary card if possible.
   const choice = playable.find((c) => c.rank !== 'J' && c.rank !== 'JOKER') ?? playable[0]!;
   const rest = me.hand.filter((c) => c !== choice);

@@ -162,8 +162,9 @@ export function GuidePage() {
             rules are on.)
           </li>
           <li>
-            <b>Say CHECK</b> when you have one card left. Say <b>GAME</b> when you play your last
-            card. Forget, and anyone can tap <b>Caught you!</b>: you draw 2.
+            <b>Say CHECK</b> once you're down to one card. Say <b>GAME</b> once you've played your
+            last card. You have a few seconds; forget, and anyone can tap <b>Caught you!</b>: you
+            draw 2.
           </li>
           <li>
             You may finish on a special card; its effect still hits the next player. Except: with
