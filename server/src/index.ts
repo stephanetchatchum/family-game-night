@@ -18,6 +18,23 @@ function loadConfigOrExit(): Config {
 
 const config = loadConfigOrExit();
 
+// Production safety: Render's disk is wiped on every restart, so without a real
+// database every account would silently disappear. Refuse to start instead.
+if (config.env === 'production' && !config.databaseUrl) {
+  console.error('DATABASE_URL is missing. In production, set it to your Neon connection string.');
+  process.exit(1);
+}
+if (config.env === 'production' && config.clientOrigins.length === 0) {
+  console.warn(
+    'Note: CLIENT_ORIGINS is empty, so the website will not be allowed to call the API.',
+  );
+}
+if (config.databaseUrl && config.env !== 'production') {
+  console.warn(
+    'Note: using a real database but NODE_ENV is not "production". On Render, set NODE_ENV=production.',
+  );
+}
+
 if (config.adminNicknames.length > 0 && !config.adminSetupCode) {
   console.warn(
     'Note: ADMIN_SETUP_CODE is not set, so nobody can sign up with an admin nickname yet.',

@@ -1,0 +1,36 @@
+# Render "Blueprint": tells Render how to build and run the game server.
+# In Render: New → Blueprint → pick this repository. Render reads this file and asks
+# you for the values marked `sync: false` (the secrets). See docs/deploy.md.
+services:
+  - type: web
+    name: fgn-game-server
+    runtime: node
+    plan: free
+    # Install everything (dev tools are needed to compile TypeScript), then build.
+    buildCommand: npm ci --include=dev && npm run build -w shared && npm run build -w server
+    startCommand: npm run start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '24'
+      - key: TRUST_PROXY
+        value: '1'
+      - key: ADMIN_NICKNAMES
+        value: Stephane,Precious,Andin
+      # Secrets: Render asks for these when you create the Blueprint.
+      - key: FAMILY_CODE
+        sync: false
+      - key: ADMIN_SETUP_CODE
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_ORIGINS
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false

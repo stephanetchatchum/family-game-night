@@ -99,5 +99,5 @@ the deployed site.
 
 ## Deploying
 
-Written up in milestone 7 (Render + Cloudflare Pages + Neon + LiveKit Cloud). See
-[`docs/decisions.md`](docs/decisions.md) for the free-tier limits we accepted.
+Step-by-step guide (GitHub → Neon → Render → Cloudflare Pages), the testing checklist and
+the free-tier limits: [`docs/deploy.md`](docs/deploy.md).
