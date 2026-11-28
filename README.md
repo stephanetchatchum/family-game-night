@@ -99,5 +99,5 @@ the deployed site.
 
 ## Deploying
 
-Step-by-step guide (GitHub → Neon → Render → Cloudflare Pages), the testing checklist and
+Step-by-step guide (GitHub → Neon → Render → Cloudflare Workers), the testing checklist and
 the free-tier limits: [`docs/deploy.md`](docs/deploy.md).

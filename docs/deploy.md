@@ -2,13 +2,13 @@
 
 About an hour, all free, no credit card. You'll end up with:
 
-| Piece       | Service                      | Address (example)                      |
-| ----------- | ---------------------------- | -------------------------------------- |
-| Code        | GitHub (private repo)        | github.com/you/family-game-night       |
-| Database    | Neon (Postgres)              | —                                      |
-| Game server | Render                       | `https://fgn-game-server.onrender.com` |
-| Website     | Cloudflare Pages             | `https://big-mammy.pages.dev`          |
-| Voice       | LiveKit Cloud (already done) | —                                      |
+| Piece       | Service                      | Address (example)                                    |
+| ----------- | ---------------------------- | ---------------------------------------------------- |
+| Code        | GitHub (private repo)        | github.com/you/family-game-night                     |
+| Database    | Neon (Postgres)              | —                                                    |
+| Game server | Render                       | `https://fgn-game-server.onrender.com`               |
+| Website     | Cloudflare Pages             | `https://big-mammy-game-night.YOUR-NAME.workers.dev` |
+| Voice       | LiveKit Cloud (already done) | —                                                    |
 
 Do the steps in order: each one needs an address from the one before.
 **Never paste secrets into chat, GitHub or the WhatsApp group.** They only go into the
@@ -46,40 +46,53 @@ services' "Environment variables" screens.
    `family-game-night` repository.
 2. **New → Blueprint** → pick the repository. Render reads `render.yaml` and asks for:
 
-   | Setting                                                | What to put                                               |
-   | ------------------------------------------------------ | --------------------------------------------------------- |
-   | `FAMILY_CODE`                                          | the family code (same as your `.env`)                     |
-   | `ADMIN_SETUP_CODE`                                     | same as your `.env`                                       |
-   | `DATABASE_URL`                                         | the Neon string from step 2                               |
-   | `CLIENT_ORIGINS`                                       | `https://placeholder.pages.dev` for now (fixed in step 5) |
-   | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | same as your `.env`                                       |
+   | Setting                                                | What to put                                                 |
+   | ------------------------------------------------------ | ----------------------------------------------------------- |
+   | `FAMILY_CODE`                                          | the family code (same as your `.env`)                       |
+   | `ADMIN_SETUP_CODE`                                     | same as your `.env`                                         |
+   | `DATABASE_URL`                                         | the Neon string from step 2                                 |
+   | `CLIENT_ORIGINS`                                       | `https://placeholder.workers.dev` for now (fixed in step 5) |
+   | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | same as your `.env`                                         |
 
 3. Click **Apply**. The first build takes a few minutes. When it says **Live**, copy the
    service address (e.g. `https://fgn-game-server.onrender.com`).
 4. Check it: open `https://YOUR-SERVER.onrender.com/api/health`. You should see
    `{"ok":true,…}`.
 
-## 4. Publish the website (Cloudflare Pages)
+## 4. Publish the website (Cloudflare Workers)
 
-1. Sign up at dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git** →
-   pick the repository.
-2. Build settings:
+Cloudflare now uses **Workers** for new sites (the old "Pages" button is gone). The repo's
+`wrangler.jsonc` tells it to serve the built website.
 
-   | Setting                                | Value                                                                        |
-   | -------------------------------------- | ---------------------------------------------------------------------------- |
-   | Framework preset                       | None                                                                         |
-   | Build command                          | `npm ci --include=dev && npm run build -w shared && npm run build -w client` |
-   | Build output directory                 | `client/dist`                                                                |
-   | Environment variable `VITE_SERVER_URL` | your Render address from step 3 (no `/` at the end)                          |
-   | Environment variable `NODE_VERSION`    | `24`                                                                         |
+1. Sign up at dash.cloudflare.com → **Compute → Workers & Pages → Create application** →
+   **Import a repository** → connect GitHub → pick `family-game-night`.
+2. Settings on the next screen:
 
-3. **Save and Deploy**. When done, copy the site address (e.g. `https://big-mammy.pages.dev`).
-   You can pick a nicer project name before deploying; it becomes the address.
+   | Setting        | Value                                                                        |
+   | -------------- | ---------------------------------------------------------------------------- |
+   | Project name   | `big-mammy-game-night` (becomes part of the address)                         |
+   | Build command  | `npm ci --include=dev && npm run build -w shared && npm run build -w client` |
+   | Deploy command | `npx wrangler deploy` (usually filled in already)                            |
+   | Root directory | leave empty                                                                  |
+
+3. Open **Advanced settings → Build variables** and add:
+
+   | Variable          | Value                                               |
+   | ----------------- | --------------------------------------------------- |
+   | `VITE_SERVER_URL` | your Render address from step 3 (no `/` at the end) |
+   | `NODE_VERSION`    | `24`                                                |
+
+   These must be **build** variables (the address is baked into the website when it's built).
+
+4. **Deploy**. When it finishes, copy the address, e.g.
+   `https://big-mammy-game-night.YOUR-NAME.workers.dev`.
+
+If you change `VITE_SERVER_URL` later, start a new deployment so the website is rebuilt.
 
 ## 5. Connect the two
 
 Back in **Render → your service → Environment**, set `CLIENT_ORIGINS` to the exact website
-address from step 4 (e.g. `https://big-mammy.pages.dev`, no `/` at the end) and save.
+address from step 4 (e.g. `https://big-mammy-game-night.YOUR-NAME.workers.dev`, no `/` at the end) and save.
 Render restarts the server.
 
 ## 6. First visit
