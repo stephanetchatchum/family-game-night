@@ -17,6 +17,7 @@ import {
   sanitizeAppearance,
   type ChatMessage,
   type CheckSettings,
+  type CochonSettings,
   type DropPolicy,
   type Emote,
   type LobbyPlayerView,
@@ -52,6 +53,7 @@ interface RawPlayer {
   mutedByHost: boolean;
   joinedAt: number;
   tableId?: string;
+  tableGame?: string;
 }
 interface RawState {
   players: Record<string, RawPlayer>;
@@ -82,6 +84,7 @@ function toView(state: { toJSON(): unknown }): LobbyView {
       mutedByHost: p.mutedByHost,
       joinedAt: p.joinedAt,
       tableId: p.tableId ?? '',
+      tableGame: p.tableGame ?? '',
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
   return { players, hostUserId: raw.hostUserId || null, selectedGame: raw.selectedGame };
@@ -248,5 +251,6 @@ export function useLobby() {
     reportChat: (id: number) => send(LOBBY_SEND.chatReport, { id }),
     startCheck: (settings: CheckSettings, dropPolicy: DropPolicy) =>
       send(LOBBY_SEND.startCheck, { settings, dropPolicy }),
+    startCochon: (settings: CochonSettings) => send(LOBBY_SEND.startCochon, { settings }),
   };
 }

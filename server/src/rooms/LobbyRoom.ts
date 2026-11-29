@@ -33,6 +33,10 @@ import {
   LOBBY_SEND,
   RECONNECT_GRACE_SECONDS,
   CHECK_ROOM,
+  COCHON_ROOM,
+  MAX_COCHON_PLAYERS,
+  MIN_COCHON_PLAYERS,
+  sanitizeCochonSettings,
   MAX_PLAYERS,
   canManageLobby,
   sanitizeAppearance,
@@ -58,8 +62,9 @@ export const LobbyPlayer = schema(
     connected: t.boolean().default(true),
     mutedByHost: t.boolean().default(false),
     joinedAt: t.number(),
-    /** Check Game table they're sitting at ('' = none). */
+    /** Game table they're sitting at ('' = none), and which game it plays. */
     tableId: t.string().default(''),
+    tableGame: t.string().default(''),
   },
   'LobbyPlayer',
 );
@@ -91,7 +96,10 @@ let activeLobby: LobbyRoom | null = null;
 export function notifyTableEnded(roomId: string): void {
   if (!activeLobby) return;
   for (const player of activeLobby.state.players.values()) {
-    if (player.tableId === roomId) player.tableId = '';
+    if (player.tableId === roomId) {
+      player.tableId = '';
+      player.tableGame = '';
+    }
   }
 }
 
@@ -121,6 +129,7 @@ const muteBody = z.object({ userId: z.number().int().positive(), muted: z.boolea
 const emoteBody = z.object({ kind: z.enum(EMOTES) });
 const chatBody = z.object({ text: z.string().max(CHAT_MAX_LENGTH * 2) });
 const chatIdBody = z.object({ id: z.number().int().positive() });
+const startCochonBody = z.object({ settings: z.unknown().optional() });
 const startCheckBody = z.object({
   settings: z.unknown().optional(),
   dropPolicy: z.enum(['bot', 'auto-draw']).optional(),
@@ -223,10 +232,53 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
         });
         for (const p of group) {
           p.tableId = room.roomId;
+          p.tableGame = 'check';
           p.ready = false;
         }
         this.broadcast(LOBBY_RECEIVE.tableStarted, {
           roomId: room.roomId,
+          gameId: 'check',
+          playerIds: group.map((p) => p.userId),
+        });
+      }
+    });
+
+    // The host seats every ready cousin at Cochon Tapé tables (3 to 8 per table).
+    this.onMessage(LOBBY_SEND.startCochon, startCochonBody, async (client, body) => {
+      const actor = this.playerFor(client);
+      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      const ready = [...this.state.players.values()].filter(
+        (p) => p.ready && p.connected && !p.tableId,
+      );
+      if (ready.length < MIN_COCHON_PLAYERS) {
+        client.send(LOBBY_RECEIVE.notice, {
+          text: `Cochon Tapé needs at least ${MIN_COCHON_PLAYERS} ready cousins.`,
+        });
+        return;
+      }
+      const settings = sanitizeCochonSettings(
+        (body.settings ?? {}) as Parameters<typeof sanitizeCochonSettings>[0],
+      );
+      for (const group of splitIntoTables(ready, MAX_COCHON_PLAYERS)) {
+        const host = group.find((p) => p.userId === actor.userId) ?? group[0]!;
+        const room = await matchMaker.createRoom(COCHON_ROOM, {
+          serverKey: TABLE_SERVER_KEY,
+          hostId: host.userId,
+          seats: group.map((p) => ({
+            userId: p.userId,
+            nickname: p.nickname,
+            appearance: sanitizeAppearance(JSON.parse(p.appearance)),
+          })),
+          settings,
+        });
+        for (const p of group) {
+          p.tableId = room.roomId;
+          p.tableGame = 'cochon';
+          p.ready = false;
+        }
+        this.broadcast(LOBBY_RECEIVE.tableStarted, {
+          roomId: room.roomId,
+          gameId: 'cochon',
           playerIds: group.map((p) => p.userId),
         });
       }

@@ -16,6 +16,7 @@ export const LOBBY_SEND = {
   makeHost: 'makeHost', // { userId: number }                  host or admin
   emote: 'emote', // { kind: Emote }
   startCheck: 'startCheck', // { settings, dropPolicy }  host or admin: seat ready cousins at tables
+  startCochon: 'startCochon', // { settings }  host or admin: Cochon Tapé tables (3–8 each)
   chat: 'chat', // { text: string }
   chatDelete: 'chatDelete', // { id: number }   your own message, or host/admin
   chatReport: 'chatReport', // { id: number }   tell the admins about a message
@@ -27,7 +28,7 @@ export const LOBBY_RECEIVE = {
   emote: 'emote', // { userId: number, kind: Emote }
   notice: 'notice', // { text: string }  e.g. "Andin is now the host"
   kicked: 'kicked', // { by: string }   sent just before removing you
-  tableStarted: 'tableStarted', // { roomId: string, playerIds: number[] }
+  tableStarted: 'tableStarted', // { roomId: string, gameId: string, playerIds: number[] }
   chatHistory: 'chatHistory', // ChatMessage[]  (sent when you arrive)
   chatMessage: 'chatMessage', // ChatMessage
   chatDeleted: 'chatDeleted', // { id: number }
@@ -105,8 +106,10 @@ export interface LobbyPlayerView {
   /** Muted by the host or an admin (voice enforces this from milestone 4). */
   mutedByHost: boolean;
   joinedAt: number;
-  /** The Check Game table they're sitting at ('' = none). */
+  /** The game table they're sitting at ('' = none). */
   tableId: string;
+  /** Which game that table plays ('check', 'cochon'; '' = none). */
+  tableGame: string;
 }
 
 export interface LobbyView {
