@@ -13,7 +13,8 @@ export type PointsReason =
   | 'place' // finished 2nd or 3rd
   | 'champion' // won an elimination tournament
   | 'wolf_win' // Werewolf: won as a werewolf (later)
-  | 'last_hider'; // Hide and Seek: last one found (later)
+  | 'last_hider' // Hide and Seek: last one found (later)
+  | 'brave_cochon'; // Cochon Tapé: completed CO-CHON-TA-PÉ (a friendly title, not a mock)
 
 export interface PointsAward {
   userId: number;
@@ -27,6 +28,8 @@ export const POINTS = {
   second: 6,
   third: 4,
   championBonus: 8,
+  /** Cochon Tapé: a little something for being a good sport. */
+  braveCochon: 1,
 } as const;
 
 /**
@@ -53,6 +56,34 @@ export function checkGamePoints(finishOrder: number[], elimination = false): Poi
   }
   if (elimination && first !== undefined) {
     awards.push({ userId: first, points: POINTS.championBonus, reason: 'champion' });
+  }
+  return awards;
+}
+
+/**
+ * Cochon Tapé points. Everyone gets participation points; fewer syllables = better
+ * place (ties share the place). The Cochon Tapé gets a "Bravest Cochon" point too.
+ */
+export function cochonGamePoints(
+  standings: { playerId: number; place: number }[],
+  cochonTapeId: number | null,
+): PointsAward[] {
+  const awards: PointsAward[] = standings.map((s) => ({
+    userId: s.playerId,
+    points: POINTS.played,
+    reason: 'played',
+  }));
+  const placed = standings.length;
+  for (const s of standings) {
+    if (s.playerId === cochonTapeId) continue;
+    if (s.place === 1) awards.push({ userId: s.playerId, points: POINTS.win, reason: 'win' });
+    else if (s.place === 2 && placed >= 3)
+      awards.push({ userId: s.playerId, points: POINTS.second, reason: 'place' });
+    else if (s.place === 3 && placed >= 4)
+      awards.push({ userId: s.playerId, points: POINTS.third, reason: 'place' });
+  }
+  if (cochonTapeId !== null) {
+    awards.push({ userId: cochonTapeId, points: POINTS.braveCochon, reason: 'brave_cochon' });
   }
   return awards;
 }
@@ -92,6 +123,14 @@ export const TITLES: readonly TitleDefinition[] = [
     description: 'Most times the last one found in Hide and Seek this month',
     game: 'hide',
     reason: 'last_hider',
+  },
+  {
+    id: 'bravest-cochon',
+    label: 'Bravest Cochon',
+    icon: '🐷',
+    description: 'Ran the Cochon Tapé chase the most times this month',
+    game: 'cochon',
+    reason: 'brave_cochon',
   },
   {
     id: 'always-at-the-fire',

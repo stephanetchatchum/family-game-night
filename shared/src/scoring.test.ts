@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POINTS, checkGamePoints, seasonLabel, seasonOf } from './scoring.js';
+import { POINTS, checkGamePoints, cochonGamePoints, seasonLabel, seasonOf } from './scoring.js';
 
 const total = (awards: ReturnType<typeof checkGamePoints>, userId: number) =>
   awards.filter((a) => a.userId === userId).reduce((sum, a) => sum + a.points, 0);
@@ -31,6 +31,37 @@ describe('checkGamePoints', () => {
 
   it('handles an empty game', () => {
     expect(checkGamePoints([])).toEqual([]);
+  });
+});
+
+describe('cochonGamePoints', () => {
+  it('everyone gets points; fewer syllables place higher; the Cochon Tapé is a brave sport', () => {
+    const awards = cochonGamePoints(
+      [
+        { playerId: 1, place: 1 },
+        { playerId: 2, place: 2 },
+        { playerId: 3, place: 3 },
+        { playerId: 4, place: 4 },
+      ],
+      4,
+    );
+    expect(total(awards, 1)).toBe(POINTS.played + POINTS.win);
+    expect(total(awards, 2)).toBe(POINTS.played + POINTS.second);
+    expect(total(awards, 3)).toBe(POINTS.played + POINTS.third);
+    expect(total(awards, 4)).toBe(POINTS.played + POINTS.braveCochon);
+  });
+
+  it('ties share the place', () => {
+    const awards = cochonGamePoints(
+      [
+        { playerId: 1, place: 1 },
+        { playerId: 2, place: 1 },
+        { playerId: 3, place: 3 },
+      ],
+      3,
+    );
+    expect(total(awards, 1)).toBe(total(awards, 2));
+    expect(total(awards, 3)).toBe(POINTS.played + POINTS.braveCochon);
   });
 });
 
