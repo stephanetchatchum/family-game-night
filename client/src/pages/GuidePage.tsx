@@ -178,6 +178,41 @@ export function GuidePage() {
         </ul>
       </Section>
 
+      <Section title="How to play Cochon Tapé">
+        <p>
+          A fast family game from French-speaking Cameroon, for 3 to 8 players. &quot;Cochon
+          tapé&quot; means roughly &quot;beaten pig&quot;, all in good fun!
+        </p>
+        <ul>
+          <li>
+            A <b>family</b> is 4 cards of the same rank (four Aces, four Kings…). There are as many
+            families as players, plus one Joker that belongs to no family.
+          </li>
+          <li>
+            Everyone gets 4 cards; one player gets a 5th and starts. On your turn,{' '}
+            <b>pass one card</b> to the next player. You can&apos;t pass on the card you just
+            received (it&apos;s greyed out). Too slow? A card is passed for you.
+          </li>
+          <li>
+            Got a family? Press <b>HIDE</b> (or the space bar, or swipe down on your cards). Then{' '}
+            <b>everyone</b> must hide as fast as they can. The last one is the round&apos;s cochon
+            and takes a syllable: <b>CO</b>, then <b>CHON</b>, then <b>TA</b>, then <b>PÉ</b>.
+          </li>
+          <li>
+            Pressing HIDE without a family also costs a syllable (the host can switch this off).
+          </li>
+          <li>
+            The first to collect all four is the <b>Cochon Tapé</b> and must run to the safe hut
+            while everyone chases them with pillows and rubber chickens. Touch the hut (or survive
+            the timer) and everyone cheers. It&apos;s a game: nobody gets mocked.
+          </li>
+          <li>
+            Slow connection? The server measures each phone&apos;s delay and makes up for it, so
+            nobody loses the race just because of their internet.
+          </li>
+        </ul>
+      </Section>
+
       <Section title="Hide and Seek (coming soon)">
         <p>
           A small 3D map. Seekers wait while hiders run and hide, then hunt them down. Hiders can

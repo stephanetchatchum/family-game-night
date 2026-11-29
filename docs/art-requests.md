@@ -140,7 +140,37 @@ Any outfit can optionally have a `-accent` file for trim in the second colour.
 | `sfx/celebrate.mp3` | 1–2 s                    | 25 KB | Win or celebration                                   |
 | `sfx/fire-loop.mp3` | 8–15 s, loops seamlessly | 80 KB | Quiet crackle under the lobby. Off in Low data mode. |
 
-## 6. Later (Phase 3: 3D Hide and Seek and the Werewolf village)
+## 6. Cochon Tapé
+
+Until these exist the game uses simple shapes and emoji. Put files in `client/public/art/cochon/`.
+
+| File                     | Size (px)            | Format             | Max file size | What it is                                                                                           |
+| ------------------------ | -------------------- | ------------------ | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `card-back.webp`         | 240 × 336            | WebP               | 25 KB         | Card back for both card games (Ndop-pattern hint, rounded corners, transparent outside)              |
+| `table-felt.webp`        | 1600 × 1000          | WebP               | 120 KB        | Table surface (dark green or woven mat), tiles or stretches without obvious seams                    |
+| `hide-burst.webp`        | 512 × 512            | WebP (transparent) | 40 KB         | The "Someone hid!" flash behind the banner (cartoon dust cloud / starburst)                          |
+| `cochon-stamp.webp`      | 600 × 300            | WebP (transparent) | 40 KB         | A friendly rubber-stamp "COCHON!" with a smiling pig. Never mean                                     |
+| `cochon-tape-stamp.webp` | 800 × 360            | WebP (transparent) | 50 KB         | The final "COCHON TAPÉ!" stamp, a bit grander (a medal ribbon feel: "Bravest Cochon")                |
+| `village-map.webp`       | 2000 × 1200 (5:3)    | WebP               | 200 KB        | Top-down village for the chase: paths, ground, small fences. **No huts or trees** (drawn separately) |
+| `hut.webp`               | 256 × 256            | WebP (transparent) | 25 KB         | One hut seen from above at a slight angle                                                            |
+| `hut-safe.webp`          | 256 × 256            | WebP (transparent) | 25 KB         | The same hut with a glow / flag marking it safe                                                      |
+| `tree.webp`              | 256 × 256            | WebP (transparent) | 20 KB         | A tree or bush from above (2–3 variants welcome: `tree-2.webp`…)                                     |
+| `runner-sheet.webp`      | 6 frames × 128 × 128 | WebP sprite strip  | 40 KB         | Optional: a pig-ears hat or tail overlay worn by the runner over their own character                 |
+| `bonk-items.webp`        | 5 × 96 × 96          | WebP sprite strip  | 25 KB         | Pillow, banana leaf, rubber chicken, sock, balloon (in that order)                                   |
+
+Sounds (in `client/public/sounds/`, each ≤ 20 KB, OGG and MP3):
+
+| File             | What it is                                                     |
+| ---------------- | -------------------------------------------------------------- |
+| `pass.ogg`       | A soft card slide                                              |
+| `hide-alarm.ogg` | The race alarm: short, urgent, funny (a whistle or a "huuup!") |
+| `stamp.ogg`      | A rubber-stamp "thunk" plus a little oink                      |
+| `bonk.ogg`       | A pillow "poff" / squeaky chicken                              |
+| `safe-cheer.ogg` | A short crowd cheer for reaching the hut                       |
+
+Later, in 3D: the same village, huts and trees as low-poly models (glTF, ≤ 300 KB each), sharing the Hide and Seek village.
+
+## 7. Later (Phase 3: 3D Hide and Seek and the Werewolf village)
 
 Not needed yet, but plan your character design so it can become 3D. The 3D characters
 use the **same option IDs and the same animation names**, so a cousin's saved look

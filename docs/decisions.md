@@ -82,6 +82,19 @@ nights will hit the cap.
 | Elimination tournament   | Finishers are safe; the last player holding cards is out; next round restarts with fresh hands and one fewer player; the 2-player final is won by whoever finishes first (champion) |
 | CHECK / GAME enforcement | Other players get a **"Caught you!"** button to catch a missed call; an automatic penalty applies as a backup if nobody catches it in time                                          |
 
+## Cochon Tapé
+
+| Question              | Decision                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Where it fits         | Phase 2, right after Check Game (reuses the cards, table screen and lobby). Ludo shows as "Coming soon" in Board games.                                                                                                                          |
+| "Can't pass back"     | You can't pass on the exact card you just received (it's greyed out); you pass a different one                                                                                                                                                   |
+| HIDE without a family | Costs a syllable and the round is dealt again (house rule, on by default; host can switch it off so it's simply refused)                                                                                                                         |
+| Next round's starter  | The last round's cochon gets the 5th card and passes first                                                                                                                                                                                       |
+| Race fairness         | Server arrival time minus half the measured round trip (capped at 150 ms). Hides within 40 ms are a tie: lower latency wins it, then a coin toss. The race closes 0.4 s after only one player is left, so near-simultaneous taps are all counted |
+| Disconnected players  | Their card is passed for them after 4 s (or the timer). Away when the race starts = can't be the cochon (host option)                                                                                                                            |
+| Points                | Everyone gets participation points; fewest syllables = 1st (ties share); the Cochon Tapé gets a "Bravest Cochon" bonus point                                                                                                                     |
+| Chase                 | 2D for now; logic (`shared/src/cochon/chase.ts`) is separate from drawing so the 3D village can reuse it. Host: skip, safe hut, head start, time limit                                                                                           |
+
 ## Werewolf (Phase 4)
 
 Version 1 roles: **Werewolf, Villager, Hunter, Seer.** The Healer is removed for now but
