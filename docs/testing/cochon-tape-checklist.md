@@ -60,4 +60,4 @@ phone type and what you pressed.
 
 ## Low data mode
 
-- [ ] Turn on low data mode (Me tab), then play a round: animations are calmer and the chase still works.
+- [ ] Turn on **Low data mode** (in the voice settings on the Play tab), then play a round: animations are calmer and the chase still works.
