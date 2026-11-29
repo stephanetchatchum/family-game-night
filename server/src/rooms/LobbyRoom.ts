@@ -26,7 +26,8 @@ import {
   type ChatMessage,
   KICK_COOLDOWN_MINUTES,
   LOBBY_CLOSE,
-  LOBBY_GAMES,
+  gameById,
+  isSelectable,
   LOBBY_MAX_PLAYERS,
   LOBBY_RECEIVE,
   LOBBY_SEND,
@@ -156,8 +157,8 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
 
     this.onMessage(LOBBY_SEND.selectGame, gameBody, (client, { gameId }) => {
       const actor = this.playerFor(client);
-      const game = LOBBY_GAMES.find((g) => g.id === gameId);
-      if (!actor || !game?.available || !canManageLobby(actor, this.hostId())) return;
+      const game = gameById(gameId);
+      if (!actor || !game || !isSelectable(game) || !canManageLobby(actor, this.hostId())) return;
       this.state.selectedGame = gameId;
     });
 

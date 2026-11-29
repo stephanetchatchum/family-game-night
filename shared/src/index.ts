@@ -10,6 +10,7 @@ export * from './constants.js';
 export * from './accounts.js';
 export * from './protocol.js';
 export * from './character.js';
+export * from './games.js';
 export * from './lobby.js';
 export * from './lobbyRules.js';
 export * from './voice.js';

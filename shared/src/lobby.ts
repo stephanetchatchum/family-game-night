@@ -7,22 +7,6 @@
  */
 import type { CharacterAppearance } from './character.js';
 
-export interface LobbyGame {
-  id: string;
-  name: string;
-  detail: string;
-  icon: string;
-  available: boolean;
-}
-
-export const LOBBY_GAMES: readonly LobbyGame[] = [
-  { id: 'check', name: 'Check Game', detail: '2–6 per table', icon: '🃏', available: true },
-  { id: 'hide', name: 'Hide and Seek', detail: 'Coming soon', icon: '🙈', available: false },
-  { id: 'werewolf', name: 'Werewolf', detail: 'Coming soon', icon: '🌙', available: false },
-];
-
-export const DEFAULT_GAME_ID = 'check';
-
 /** Messages a browser can send to the lobby. */
 export const LOBBY_SEND = {
   ready: 'ready', // { ready: boolean }

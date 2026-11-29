@@ -2,17 +2,29 @@
  * The family leaderboard: this month and all time, with fun monthly titles.
  */
 import { useEffect, useState } from 'react';
-import { TITLES, seasonLabel, type LeaderboardResponse, type PublicUser } from '@fgn/shared';
+import {
+  GAMES,
+  TITLES,
+  isSelectable,
+  seasonLabel,
+  type LeaderboardResponse,
+  type PublicUser,
+} from '@fgn/shared';
 import { ApiRequestError, api } from '../api';
 import { Character } from '../components/Character';
 import { go } from '../navigation';
+import '../lobby/gameLibrary.css';
 import './leaderboard.css';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const titleById = new Map(TITLES.map((t) => [t.id, t]));
+/** Games that can have points (built ones). */
+const BOARD_GAMES = GAMES.filter(isSelectable);
 
 export function LeaderboardPage({ user }: { user: PublicUser }) {
   const [scope, setScope] = useState<'month' | 'all'>('month');
+  /** null = all games together. */
+  const [game, setGame] = useState<string | null>(null);
   const [board, setBoard] = useState<LeaderboardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -20,7 +32,7 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
   useEffect(() => {
     let cancelled = false;
     api
-      .leaderboard(scope)
+      .leaderboard(scope, game)
       .then((result) => {
         if (cancelled) return;
         setBoard(result);
@@ -32,9 +44,9 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
     return () => {
       cancelled = true;
     };
-  }, [scope, reloadKey]);
+  }, [scope, game, reloadKey]);
 
-  const rows = board?.scope === scope ? board.rows : null;
+  const rows = board?.scope === scope && board.game === game ? board.rows : null;
 
   return (
     <div className="board-page">
@@ -64,6 +76,22 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
         </button>
       </div>
 
+      {BOARD_GAMES.length > 1 && (
+        <div className="board-games" role="tablist" aria-label="Which game">
+          {[{ id: null, name: 'All games', icon: '✨' }, ...BOARD_GAMES].map((g) => (
+            <button
+              key={g.id ?? 'all'}
+              role="tab"
+              aria-selected={game === g.id}
+              className={`category-chip${game === g.id ? ' is-active' : ''}`}
+              onClick={() => setGame(g.id)}
+            >
+              <span aria-hidden="true">{g.icon}</span> {g.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -74,9 +102,11 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
       {rows && rows.length === 0 && (
         <div className="board-empty">
           <p>
-            {scope === 'month'
-              ? 'No games yet this month. Play a round of Check Game to get on the board!'
-              : 'No games played yet.'}
+            {game
+              ? `No ${GAMES.find((g) => g.id === game)?.name ?? 'games'} points yet.`
+              : scope === 'month'
+                ? 'No games yet this month. Play a round of Check Game to get on the board!'
+                : 'No games played yet.'}
           </p>
           {import.meta.env.DEV && (
             <button
@@ -105,7 +135,7 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
                 <small>
                   {row.gamesPlayed} game{row.gamesPlayed === 1 ? '' : 's'}
                 </small>
-                {scope === 'month' && row.titles.length > 0 && (
+                {scope === 'month' && !game && row.titles.length > 0 && (
                   <span className="board-titles">
                     {row.titles.map((id) => {
                       const title = titleById.get(id);

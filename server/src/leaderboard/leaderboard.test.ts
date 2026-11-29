@@ -47,6 +47,22 @@ describe('leaderboard', () => {
     expect(nkeng.gamesPlayed).toBe(3);
   });
 
+  it('narrows to one game', async () => {
+    const DEC = new Date('2026-12-15T12:00:00Z');
+    await recordAwards(server.db, 'cochon', [{ userId: ids.Nkeng!, reason: 'played', points: 7 }], {
+      now: DEC,
+    });
+    await recordAwards(server.db, 'check', [{ userId: ids.Bih!, reason: 'played', points: 5 }], {
+      now: DEC,
+    });
+    const cochon = await getLeaderboard(server.db, 'month', DEC, 'cochon');
+    expect(cochon.game).toBe('cochon');
+    expect(cochon.rows.map((r) => [r.nickname, r.points])).toEqual([['Nkeng', 7]]);
+    const both = await getLeaderboard(server.db, 'month', DEC);
+    expect(both.game).toBeNull();
+    expect(both.rows.map((r) => r.nickname)).toEqual(['Nkeng', 'Bih']);
+  });
+
   it('gives monthly titles, sharing them on ties', async () => {
     const board = await getLeaderboard(server.db, 'month', NOV);
     const titlesOf = (name: string) => board.rows.find((r) => r.nickname === name)!.titles;

@@ -58,11 +58,22 @@ export async function getLeaderboard(
   db: Queryable,
   scope: 'month' | 'all',
   now = new Date(),
+  game: string | null = null,
 ): Promise<LeaderboardResponse> {
   const season = seasonOf(now);
   // Month: this season, minus anything an admin cleared. All time: everything ever.
-  const where = scope === 'month' ? 'WHERE p.season = $1 AND p.cleared_at IS NULL' : '';
-  const params = scope === 'month' ? [season] : [];
+  // A game id narrows it to that game's points.
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (scope === 'month') {
+    params.push(season);
+    conditions.push(`p.season = $${params.length} AND p.cleared_at IS NULL`);
+  }
+  if (game) {
+    params.push(game);
+    conditions.push(`p.game_id = $${params.length}`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await db.query<TotalRow>(
     `SELECT u.id AS user_id, u.nickname, u.appearance,
             sum(p.points)::int AS total,
@@ -91,7 +102,7 @@ export async function getLeaderboard(
       titles: titles.get(row.user_id) ?? [],
     });
   });
-  return { scope, season, rows: result };
+  return { scope, game, season, rows: result };
 }
 
 /** Who holds each title this month (ties: everyone tied gets it). */

@@ -132,6 +132,8 @@ export interface LeaderboardRow {
 
 export interface LeaderboardResponse {
   scope: 'month' | 'all';
+  /** A game id for that game's board, or null for all games together. */
+  game: string | null;
   season: string;
   rows: LeaderboardRow[];
 }

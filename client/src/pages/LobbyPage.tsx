@@ -5,7 +5,6 @@
  */
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  LOBBY_GAMES,
   KICK_COOLDOWN_MINUTES,
   canManageLobby,
   canModerate,
@@ -21,6 +20,7 @@ import { VoicePanel } from '../voice/VoicePanel';
 import { useVoice } from '../voice/useVoice';
 import { CheckSetup } from '../check/CheckSetup';
 import { ChatPanel } from '../lobby/ChatPanel';
+import { GameLibrary } from '../lobby/GameLibrary';
 import './lobby.css';
 
 // The card table loads only when a game starts.
@@ -247,29 +247,11 @@ export function LobbyPage({ user, onSignOut }: Props) {
                 {iCanManage ? 'Pick tonight’s game' : 'Tonight’s game'}
                 {!iCanManage && <span className="side-note"> · the host picks</span>}
               </p>
-              <div className="game-list" role="radiogroup" aria-label="Game">
-                {LOBBY_GAMES.map((game) => {
-                  const selected = lobby.view?.selectedGame === game.id;
-                  return (
-                    <button
-                      key={game.id}
-                      role="radio"
-                      aria-checked={selected}
-                      className={`game-card${selected ? ' is-selected' : ''}`}
-                      disabled={!game.available || !iCanManage}
-                      onClick={() => lobby.selectGame(game.id)}
-                    >
-                      <span className="game-icon" aria-hidden="true">
-                        {game.icon}
-                      </span>
-                      <span>
-                        <b>{game.name}</b>
-                        <small>{game.detail}</small>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <GameLibrary
+                selectedGame={lobby.view?.selectedGame}
+                canPick={iCanManage}
+                onPick={lobby.selectGame}
+              />
               <div className="emote-row">
                 <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('wave')}>
                   👋 Wave
