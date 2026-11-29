@@ -19,11 +19,15 @@ import { useSettings } from '../settings';
 import { VoicePanel } from '../voice/VoicePanel';
 import { useVoice } from '../voice/useVoice';
 import { CheckSetup } from '../check/CheckSetup';
+import { CochonSetup } from '../cochon/CochonSetup';
 import { ChatPanel } from '../lobby/ChatPanel';
 import { GameLibrary } from '../lobby/GameLibrary';
 import './lobby.css';
 
 // The card table loads only when a game starts.
+const CochonTable = lazy(() =>
+  import('../cochon/CochonTable').then((m) => ({ default: m.CochonTable })),
+);
 const CheckTable = lazy(() =>
   import('../check/CheckTable').then((m) => ({ default: m.CheckTable })),
 );
@@ -164,6 +168,28 @@ export function LobbyPage({ user, onSignOut }: Props) {
     lobby.status === 'disconnected' ||
     lobby.status === 'connecting';
 
+  // Mute / deafen buttons shown in the table header.
+  const tableVoice =
+    voice.status === 'on' || voice.status === 'reconnecting' ? (
+      <>
+        <button
+          className="btn btn-ghost btn-small"
+          onClick={voice.toggleMute}
+          disabled={voice.deafened || voice.mic === 'host-muted' || voice.mic === 'blocked'}
+          aria-label={voice.mic === 'live' ? 'Mute microphone' : 'Unmute microphone'}
+        >
+          {voice.mic === 'live' ? '🎙' : '🔇'}
+        </button>
+        <button
+          className="btn btn-ghost btn-small"
+          onClick={voice.toggleDeafen}
+          aria-label={voice.deafened ? 'Undeafen' : 'Deafen'}
+        >
+          {voice.deafened ? '🔈' : '🎧'}
+        </button>
+      </>
+    ) : null;
+
   return (
     <div className="lobby">
       <header className="lobby-bar">
@@ -229,7 +255,7 @@ export function LobbyPage({ user, onSignOut }: Props) {
             <div className="tab-panel" role="tabpanel">
               {myTableId && !showTable && (
                 <button className="btn btn-primary btn-big" onClick={() => setHiddenTableId(null)}>
-                  🃏 Back to your table
+                  {me?.tableGame === 'cochon' ? '🐷' : '🃏'} Back to your table
                 </button>
               )}
               <button
@@ -241,6 +267,9 @@ export function LobbyPage({ user, onSignOut }: Props) {
               </button>
               {iCanManage && lobby.view?.selectedGame === 'check' && !myTableId && (
                 <CheckSetup readyCount={readyFree} onDeal={lobby.startCheck} />
+              )}
+              {iCanManage && lobby.view?.selectedGame === 'cochon' && !myTableId && (
+                <CochonSetup readyCount={readyFree} onDeal={lobby.startCochon} />
               )}
               <VoicePanel voice={voice} />
               <p className="side-heading">
@@ -314,34 +343,21 @@ export function LobbyPage({ user, onSignOut }: Props) {
       </div>
       {showTable && (
         <Suspense fallback={null}>
-          <CheckTable
-            roomId={myTableId}
-            user={user}
-            onLeave={() => setHiddenTableId(myTableId)}
-            voiceControls={
-              voice.status === 'on' || voice.status === 'reconnecting' ? (
-                <>
-                  <button
-                    className="btn btn-ghost btn-small"
-                    onClick={voice.toggleMute}
-                    disabled={
-                      voice.deafened || voice.mic === 'host-muted' || voice.mic === 'blocked'
-                    }
-                    aria-label={voice.mic === 'live' ? 'Mute microphone' : 'Unmute microphone'}
-                  >
-                    {voice.mic === 'live' ? '🎙' : '🔇'}
-                  </button>
-                  <button
-                    className="btn btn-ghost btn-small"
-                    onClick={voice.toggleDeafen}
-                    aria-label={voice.deafened ? 'Undeafen' : 'Deafen'}
-                  >
-                    {voice.deafened ? '🔈' : '🎧'}
-                  </button>
-                </>
-              ) : null
-            }
-          />
+          {me?.tableGame === 'cochon' ? (
+            <CochonTable
+              roomId={myTableId}
+              user={user}
+              onLeave={() => setHiddenTableId(myTableId)}
+              voiceControls={tableVoice}
+            />
+          ) : (
+            <CheckTable
+              roomId={myTableId}
+              user={user}
+              onLeave={() => setHiddenTableId(myTableId)}
+              voiceControls={tableVoice}
+            />
+          )}
         </Suspense>
       )}
     </div>
@@ -391,7 +407,9 @@ function WhoIsHere({
                 {p.ready && <span className="badge badge-ready">✓ Ready</span>}
                 {!p.connected && <span className="badge">Away</span>}
                 {p.mutedByHost && <span className="badge">🔇 Muted</span>}
-                {p.tableId && <span className="badge">🃏 At a table</span>}
+                {p.tableId && (
+                  <span className="badge">{p.tableGame === 'cochon' ? '🐷' : '🃏'} At a table</span>
+                )}
                 {voice.speaking.has(p.userId) && (
                   <span className="badge badge-ready">🗣 Talking</span>
                 )}

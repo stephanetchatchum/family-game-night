@@ -1,0 +1,150 @@
+/* The 2D chase (placeholder village). */
+.chase-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  background: var(--night);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chase-timer {
+  font-weight: 900;
+  color: var(--sun);
+}
+.chase-goal {
+  margin: 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.chase-field {
+  position: relative;
+  width: min(100%, calc((100dvh - 230px) * 100 / 60));
+  margin: 0 auto;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+}
+.chase-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hut-glow {
+  fill: rgba(255, 220, 120, 0.35);
+  animation: hut-glow 1s ease-in-out infinite alternate;
+}
+@keyframes hut-glow {
+  to {
+    fill: rgba(255, 220, 120, 0.7);
+  }
+}
+.chase-figure {
+  position: absolute;
+  transform: translate(-50%, -85%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.chase-figure[data-facing='left'] .character {
+  transform: scaleX(-1);
+}
+.chase-name {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.55);
+}
+.chase-figure.is-me .chase-name {
+  color: var(--ink);
+  background: var(--sun);
+}
+.chase-figure.is-runner .chase-name {
+  color: var(--ink);
+  background: #f6a6c1;
+}
+/* Bonked: a comic wobble, never anything more. */
+.chase-figure.is-slowed .character {
+  animation: stumble 0.35s ease-in-out infinite alternate;
+}
+@keyframes stumble {
+  from {
+    rotate: -14deg;
+  }
+  to {
+    rotate: 10deg;
+  }
+}
+.bonk-pop {
+  position: absolute;
+  bottom: 100%;
+  font-size: 0.8rem;
+  font-weight: 900;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--sun);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  animation: bonk-pop 0.9s ease-out forwards;
+}
+@keyframes bonk-pop {
+  from {
+    transform: translateY(6px) scale(0.6);
+  }
+  30% {
+    transform: translateY(-4px) scale(1.15);
+  }
+  to {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+.hut-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Phones: joystick in the bottom-left corner. Laptops use the keyboard but may click too. */
+.joystick {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 330;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: rgba(253, 241, 220, 0.12);
+  border: 3px solid rgba(253, 241, 220, 0.35);
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--sun);
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .joystick {
+    opacity: 0.6;
+  }
+}
+
+.low-data .hut-glow,
+.low-data .chase-figure.is-slowed .character {
+  animation: none;
+}

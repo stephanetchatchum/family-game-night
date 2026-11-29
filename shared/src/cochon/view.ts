@@ -42,9 +42,11 @@ export interface CochonView {
   cochonTapeId: number | null;
   /** After the game: fewest syllables first. */
   standings: { playerId: number; syllables: number; place: number }[] | null;
+  /** The server's clock when this was sent (countdowns use it, not the phone's clock). */
+  serverNow: number;
 }
 
-export function cochonViewFor(state: CochonState, viewerId: number): CochonView {
+export function cochonViewFor(state: CochonState, viewerId: number, now = Date.now()): CochonView {
   const me = state.players.find((p) => p.id === viewerId);
   const turnPlayer = state.phase === 'passing' ? state.players[state.turn] : undefined;
   const race = state.race;
@@ -74,5 +76,6 @@ export function cochonViewFor(state: CochonState, viewerId: number): CochonView 
     results: [...state.results],
     cochonTapeId: state.cochonTapeId,
     standings: state.phase === 'game-over' ? cochonStandings(state) : null,
+    serverNow: now,
   };
 }

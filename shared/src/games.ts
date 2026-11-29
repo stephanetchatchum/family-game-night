@@ -70,7 +70,7 @@ export const GAMES: readonly GameManifest[] = [
     description:
       'Pass cards until someone has a family, then HIDE! The last to hide gets a syllable.',
     duration: '15–25 min',
-    status: 'soon',
+    status: 'testing',
     icon: '🐷',
     voiceTip: 'Keep voice on for the chase at the end!',
   },

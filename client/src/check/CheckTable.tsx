@@ -16,6 +16,7 @@ import { Celebration } from '../components/Celebration';
 import { Character } from '../components/Character';
 import { CardBack, CardFace, SUIT_NAME, SUIT_SYMBOL } from './CardFace';
 import { MoveHistory, Spotlight, Ticker } from './GameMessages';
+import { Reaction, TableMessage } from './TableBits';
 import { useCheckTable } from './useCheckTable';
 import './table.css';
 
@@ -478,48 +479,9 @@ function MatchOver(props: {
   );
 }
 
-function TableMessage({
-  title,
-  children,
-  onLeave,
-}: {
-  title: string;
-  children: ReactNode;
-  onLeave: () => void;
-}) {
-  return (
-    <div className="check-table table-message">
-      <h1>{title}</h1>
-      <p>{children}</p>
-      <button className="btn btn-primary" onClick={onLeave}>
-        Back to the fire
-      </button>
-    </div>
-  );
-}
-
 /** A small, repeatable tilt per card, so the discard pile looks hand-thrown. */
 function tilt(cardId: string): CSSProperties {
   let h = 0;
   for (const ch of cardId) h = (h * 31 + ch.charCodeAt(0)) % 997;
   return { '--tilt': `${(h % 21) - 10}deg`, '--shift': `${(h % 9) - 4}px` } as CSSProperties;
-}
-
-/** The latest reaction from one player, floating up for a couple of seconds. */
-function Reaction({
-  reactions,
-  userId,
-  now,
-}: {
-  reactions: { key: number; userId: number; emoji: string }[];
-  userId: number;
-  now: number;
-}) {
-  const latest = [...reactions].reverse().find((r) => r.userId === userId);
-  if (!latest || now - latest.key > 2500) return null;
-  return (
-    <span key={latest.key} className="reaction-float" aria-hidden="true">
-      {latest.emoji}
-    </span>
-  );
 }
