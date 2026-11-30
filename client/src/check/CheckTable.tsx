@@ -188,7 +188,9 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
               <Reaction reactions={table.reactions} userId={id} now={now} />
               <span className="opponent-name">
                 {seat.nickname}
-                {seat.bot && <span title="A bot is playing while they're away"> 🤖</span>}
+                {seat.bot && !seat.isBot && (
+                  <span title="A bot is playing while they're away"> 🤖</span>
+                )}
               </span>
               {p.status === 'finished' && <span className="badge badge-ready">✓ Out of cards</span>}
               {p.status === 'eliminated' && <span className="badge">Eliminated</span>}

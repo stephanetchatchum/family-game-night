@@ -12,6 +12,7 @@
 import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import { z } from 'zod';
 import {
+  BOT_DELAY_MS,
   DROP_TIMEOUT_MS,
   SUITS,
   TABLE_CLOSE,
@@ -62,6 +63,8 @@ export const tableTiming = {
   dropTimeoutMs: DROP_TIMEOUT_MS,
   /** The table closes after this long with nobody at it. */
   abandonMs: 5 * 60_000,
+  /** Pause between test-bot moves. */
+  botMoveMs: BOT_DELAY_MS.check as number,
 };
 /** Seconds a dropped player's seat waits for a quick reconnect. */
 const RECONNECT_SECONDS = 120;
@@ -86,6 +89,7 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
   /** Set while the table is closing, so nobody's seat is held for reconnection. */
   private closing = false;
   private lastReactionAt = new Map<number, number>();
+  private lastBotMoveAt = 0;
 
   override onCreate(options: CreateTableOptions): void {
     if (options?.serverKey !== TABLE_SERVER_KEY) {
@@ -100,7 +104,13 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
     this.info = {
       roomId: this.roomId,
       hostId: options.hostId,
-      seats: options.seats.map((s) => ({ ...s, connected: false, bot: false })),
+      // Test bots are always "here", and always played by the server.
+      seats: options.seats.map((s) => ({
+        ...s,
+        isBot: !!s.isBot,
+        connected: !!s.isBot,
+        bot: !!s.isBot,
+      })),
       settings: options.settings,
       dropPolicy: options.dropPolicy,
       matchNumber: 1,
@@ -112,7 +122,7 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
     );
     // Everyone starts "away" until they arrive, so the drop timer covers no-shows too.
     const now = Date.now();
-    for (const s of this.info.seats) this.droppedSince.set(s.userId, now);
+    for (const s of this.info.seats) if (!s.isBot) this.droppedSince.set(s.userId, now);
 
     // Each request is checked twice: its shape here (zod), then the game rules in act().
     this.onMessage(TABLE_SEND.play, playBody, (client, b) =>
@@ -281,6 +291,19 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
     ) {
       startNextRound(this.game);
       this.roundOverAt = null; // everyone's new hand arrives with their next view
+    }
+
+    // Test bots: one move at a time, with a pause so humans can follow.
+    if (now - this.lastBotMoveAt >= tableTiming.botMoveMs) {
+      for (const seat of this.info.seats) {
+        if (!seat.isBot) continue;
+        const action = botAction(this.game, seat.userId);
+        if (!action) continue;
+        const result = act(this.game, action, now);
+        if (result.ok) events.push(...result.events);
+        this.lastBotMoveAt = now;
+        break;
+      }
     }
 
     // Away players: after the timeout, the host's drop policy plays their turn.

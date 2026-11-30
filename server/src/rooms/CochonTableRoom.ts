@@ -14,7 +14,12 @@
 import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import { z } from 'zod';
 import {
+  BOT_DELAY_MS,
   CHASE_MAP,
+  botDelay,
+  chaseBotDirection,
+  cochonBotAction,
+  cochonBotIntent,
   COCHON_CHASE_DELAY_MS,
   COCHON_NEXT_ROUND_MS,
   COCHON_RECEIVE,
@@ -68,6 +73,8 @@ export const cochonTiming = {
   nextRoundMs: COCHON_NEXT_ROUND_MS,
   chaseDelayMs: COCHON_CHASE_DELAY_MS,
   abandonMs: 5 * 60_000,
+  /** Bots' thinking time is multiplied by this (tests speed them up). */
+  botDelayScale: 1,
 };
 const RECONNECT_SECONDS = 120;
 /** Until we've measured someone, assume this round trip. */
@@ -100,6 +107,8 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
   private emptySince: number | null = null;
   private closing = false;
   private lastReactionAt = new Map<number, number>();
+  /** Per bot: what it means to do, and when (a human-like pause first). */
+  private botPlans = new Map<number, { key: string; at: number }>();
 
   override onCreate(options: CreateCochonOptions): void {
     if (options?.serverKey !== TABLE_SERVER_KEY) {
@@ -112,7 +121,8 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     this.info = {
       roomId: this.roomId,
       hostId: options.hostId,
-      seats: options.seats.map((s) => ({ ...s, connected: false })),
+      // Test bots are always "here", and played by the server.
+      seats: options.seats.map((s) => ({ ...s, isBot: !!s.isBot, connected: !!s.isBot })),
       settings: options.settings,
       matchNumber: 1,
       chase: null,
@@ -320,6 +330,7 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
       this.roundOverAt = null;
       events.push(...cochonNextRound(this.game, this.random, now));
     }
+    events.push(...this.botMoves(now));
     if (events.length) this.afterChange(events);
 
     // The chase starts once the "Cochon Tapé!" reveal has played.
@@ -345,6 +356,10 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     const chase = this.chase;
     if (!chase || chase.outcome) return;
     const now = Date.now();
+    for (const seat of this.info.seats) {
+      if (seat.isBot)
+        setInput(chase, seat.userId, chaseBotDirection(chase, seat.userId, this.random));
+    }
     const events = stepChase(chase, now - this.lastChaseStep, now, this.random);
     this.lastChaseStep = now;
     if (events.length) this.broadcast(COCHON_RECEIVE.chaseEvents, events);
@@ -357,6 +372,44 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
       if (this.lowData.has(userId) && this.chaseFrame % 2 === 1 && !chase.outcome) continue;
       client.send(COCHON_RECEIVE.chase, snapshot);
     }
+  }
+
+  /** Test bots: decide, wait a moment like a person would, then act. */
+  private botMoves(now: number): CochonEvent[] {
+    const events: CochonEvent[] = [];
+    for (const seat of this.info.seats) {
+      if (!seat.isBot) continue;
+      const intent = cochonBotIntent(this.game, seat.userId);
+      if (!intent) {
+        this.botPlans.delete(seat.userId);
+        continue;
+      }
+      const key = `${this.game.round}:${this.game.phase}:${JSON.stringify(intent)}`;
+      const plan = this.botPlans.get(seat.userId);
+      if (plan?.key !== key) {
+        const range =
+          intent.kind === 'pass'
+            ? BOT_DELAY_MS.pass
+            : intent.kind === 'hideWithFamily'
+              ? BOT_DELAY_MS.hideWithFamily
+              : BOT_DELAY_MS.hideInRace;
+        this.botPlans.set(seat.userId, {
+          key,
+          at: now + botDelay(range, this.random) * cochonTiming.botDelayScale,
+        });
+        continue;
+      }
+      if (now < plan.at) continue;
+      this.botPlans.delete(seat.userId);
+      const result = cochonAct(
+        this.game,
+        cochonBotAction(intent, seat.userId, now),
+        this.random,
+        now,
+      );
+      if (result.ok) events.push(...result.events);
+    }
+    return events;
   }
 
   private async recordPoints(): Promise<void> {

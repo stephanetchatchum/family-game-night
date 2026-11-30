@@ -51,6 +51,8 @@ export interface TableSeat {
   connected: boolean;
   /** A bot is playing for them (they dropped, host chose "bot"). */
   bot: boolean;
+  /** A test bot (not a real cousin): the server always plays for it. */
+  isBot?: boolean;
 }
 
 export interface TableInfo {

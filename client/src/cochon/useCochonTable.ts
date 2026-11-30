@@ -55,7 +55,9 @@ export function useCochonTable(roomId: string) {
     client.auth.token = getToken() ?? '';
     const hello = () => room?.send(COCHON_SEND.hello, { lowData: getSettings().lowData });
 
-    (async () => {
+    // Join a moment later: in development React mounts twice, and a throwaway join
+    // that reached the server last would bump the real one off ("newest tab wins").
+    const startTimer = setTimeout(async () => {
       try {
         room = await client.joinById(roomId);
       } catch (err) {
@@ -124,10 +126,11 @@ export function useCochonTable(roomId: string) {
         setStatus(code === TABLE_CLOSE.ended ? 'ended' : 'error');
         if (code !== TABLE_CLOSE.ended) setError('Lost the connection to the table.');
       });
-    })();
+    }, 0);
 
     return () => {
       cancelled = true;
+      clearTimeout(startTimer);
       roomRef.current = null;
       void room?.leave();
     };

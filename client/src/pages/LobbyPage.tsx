@@ -21,6 +21,7 @@ import { useVoice } from '../voice/useVoice';
 import { CheckSetup } from '../check/CheckSetup';
 import { CochonSetup } from '../cochon/CochonSetup';
 import { ChatPanel } from '../lobby/ChatPanel';
+import { BotPanel } from '../lobby/BotPanel';
 import { GameLibrary } from '../lobby/GameLibrary';
 import './lobby.css';
 
@@ -271,6 +272,14 @@ export function LobbyPage({ user, onSignOut }: Props) {
               {iCanManage && lobby.view?.selectedGame === 'cochon' && !myTableId && (
                 <CochonSetup readyCount={readyFree} onDeal={lobby.startCochon} />
               )}
+              {iCanManage && (
+                <BotPanel
+                  botCount={players.filter((p) => p.isBot).length}
+                  playerCount={players.length}
+                  onAdd={lobby.addBots}
+                  onRemoveAll={lobby.removeBots}
+                />
+              )}
               <VoicePanel voice={voice} />
               <p className="side-heading">
                 {iCanManage ? 'Pick tonight’s game' : 'Tonight’s game'}
@@ -391,6 +400,7 @@ function WhoIsHere({
           const moderate = me ? canModerate(me, p, hostId) : false;
           const canPassHost =
             !!me &&
+            !p.isBot &&
             !p.isHost &&
             p.connected &&
             p.userId !== me.userId &&
@@ -402,6 +412,7 @@ function WhoIsHere({
                 {p.userId === me?.userId && ' (you)'}
               </span>
               <span className="who-badges">
+                {p.isBot && <span className="badge">Test bot</span>}
                 {p.isHost && <span className="badge">👑 Host</span>}
                 {p.isAdmin && <span className="badge">Admin</span>}
                 {p.ready && <span className="badge badge-ready">✓ Ready</span>}
@@ -414,7 +425,7 @@ function WhoIsHere({
                   <span className="badge badge-ready">🗣 Talking</span>
                 )}
               </span>
-              {voiceOn && p.userId !== me?.userId && (
+              {voiceOn && p.userId !== me?.userId && !p.isBot && (
                 <label className="volume-row">
                   <span aria-hidden="true">🔉</span>
                   <input
@@ -438,7 +449,7 @@ function WhoIsHere({
                       Make host
                     </button>
                   )}
-                  {moderate && (
+                  {moderate && !p.isBot && (
                     <button
                       className="btn btn-ghost btn-tiny"
                       onClick={() => lobby.mute(p.userId, !p.mutedByHost)}
@@ -450,9 +461,11 @@ function WhoIsHere({
                     <button
                       className="btn btn-ghost btn-tiny btn-danger"
                       onClick={() => {
-                        const ok = window.confirm(
-                          `Remove ${p.nickname} from the lobby for ${KICK_COOLDOWN_MINUTES} minutes?`,
-                        );
+                        const ok =
+                          p.isBot ||
+                          window.confirm(
+                            `Remove ${p.nickname} from the lobby for ${KICK_COOLDOWN_MINUTES} minutes?`,
+                          );
                         if (ok) lobby.kick(p.userId);
                       }}
                     >

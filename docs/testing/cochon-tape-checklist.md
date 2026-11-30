@@ -6,6 +6,8 @@ phone type and what you pressed.
 
 ## Before you start
 
+- No cousins around? The host (or an admin) opens **🤖 Test bots** on the Play tab and adds as many bots as needed (up to the 20 seats of the fire circle). Bots are always ready, play at your table, and never get points.
+
 - [ ] Everyone signs in on the live site and joins the fire circle.
 - [ ] The host opens **Play → Card games** and picks **Cochon Tapé** (it says "In testing").
 - [ ] Everyone presses **I'm ready**. With fewer than 3 ready, the host sees "appears when 3 cousins are ready".

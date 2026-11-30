@@ -13,6 +13,8 @@ export interface RulePlayer {
   isAdmin: boolean;
   connected: boolean;
   joinedAt: number;
+  /** Test bots can't host. */
+  isBot?: boolean;
 }
 
 export function canManageLobby(actor: RulePlayer, hostUserId: number | null): boolean {
@@ -36,7 +38,7 @@ export function canModerate(
  */
 export function pickNextHost(players: RulePlayer[], leavingUserId: number): number | null {
   const candidates = players
-    .filter((p) => p.userId !== leavingUserId && p.connected)
+    .filter((p) => p.userId !== leavingUserId && p.connected && !p.isBot)
     .sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.joinedAt - b.joinedAt);
   return candidates[0]?.userId ?? null;
 }

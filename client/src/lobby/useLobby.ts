@@ -54,6 +54,7 @@ interface RawPlayer {
   joinedAt: number;
   tableId?: string;
   tableGame?: string;
+  isBot?: boolean;
 }
 interface RawState {
   players: Record<string, RawPlayer>;
@@ -85,6 +86,7 @@ function toView(state: { toJSON(): unknown }): LobbyView {
       joinedAt: p.joinedAt,
       tableId: p.tableId ?? '',
       tableGame: p.tableGame ?? '',
+      isBot: p.isBot ?? false,
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
   return { players, hostUserId: raw.hostUserId || null, selectedGame: raw.selectedGame };
@@ -120,7 +122,9 @@ export function useLobby() {
     const client = new Client(SERVER_URL);
     client.auth.token = getToken() ?? '';
 
-    (async () => {
+    // Join a moment later: in development React mounts twice, and a throwaway join
+    // that reached the server last would bump the real one off ("newest tab wins").
+    const startTimer = setTimeout(async () => {
       try {
         room = await client.joinOrCreate(ROOM_NAMES.lobby);
       } catch (err) {
@@ -186,10 +190,11 @@ export function useLobby() {
         else if (code === LOBBY_CLOSE.replaced) updateStatus('replaced');
         else updateStatus('disconnected');
       });
-    })();
+    }, 0);
 
     return () => {
       cancelled = true;
+      clearTimeout(startTimer);
       roomRef.current = null;
       void room?.leave(); // consented leave: frees the seat right away
     };
@@ -252,5 +257,7 @@ export function useLobby() {
     startCheck: (settings: CheckSettings, dropPolicy: DropPolicy) =>
       send(LOBBY_SEND.startCheck, { settings, dropPolicy }),
     startCochon: (settings: CochonSettings) => send(LOBBY_SEND.startCochon, { settings }),
+    addBots: (count: number) => send(LOBBY_SEND.addBots, { count }),
+    removeBots: () => send(LOBBY_SEND.removeBots, {}),
   };
 }

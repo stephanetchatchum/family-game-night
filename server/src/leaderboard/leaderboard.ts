@@ -3,6 +3,7 @@
  */
 import {
   TITLES,
+  isBotId,
   sanitizeAppearance,
   seasonOf,
   type LeaderboardResponse,
@@ -20,7 +21,8 @@ export async function recordAwards(
 ): Promise<void> {
   const season = seasonOf(options.now ?? new Date());
   await db.transaction(async (tx) => {
-    for (const award of awards) {
+    // Test bots (negative ids) play for fun only: no points.
+    for (const award of awards.filter((a) => !isBotId(a.userId))) {
       await tx.query(
         `INSERT INTO points (user_id, game_id, reason, points, season, match_id)
          VALUES ($1, $2, $3, $4, $5, $6)`,

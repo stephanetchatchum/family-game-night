@@ -3,3 +3,4 @@ export * from './engine.js';
 export * from './chase.js';
 export * from './view.js';
 export * from './protocol.js';
+export * from './bot.js';

@@ -37,6 +37,9 @@ import {
   MAX_COCHON_PLAYERS,
   MIN_COCHON_PLAYERS,
   sanitizeCochonSettings,
+  botNickname,
+  isBotId,
+  randomAppearance,
   MAX_PLAYERS,
   canManageLobby,
   sanitizeAppearance,
@@ -65,6 +68,8 @@ export const LobbyPlayer = schema(
     /** Game table they're sitting at ('' = none), and which game it plays. */
     tableId: t.string().default(''),
     tableGame: t.string().default(''),
+    /** A test bot (the server plays for it; never gets points). */
+    isBot: t.boolean().default(false),
   },
   'LobbyPlayer',
 );
@@ -99,6 +104,7 @@ export function notifyTableEnded(roomId: string): void {
     if (player.tableId === roomId) {
       player.tableId = '';
       player.tableGame = '';
+      if (player.isBot) player.ready = true; // bots are always up for another game
     }
   }
 }
@@ -122,7 +128,18 @@ export function lobbyMembership(userId: number): { mutedByHost: boolean } | null
  */
 const kickedUntil = new Map<number, number>();
 
-const userIdBody = z.object({ userId: z.number().int().positive() });
+/** Test bots get negative ids (-1, -2…), so they never clash with real accounts. */
+let nextBotId = -1;
+
+// Bots have negative ids, so any whole number (not 0) is a possible player.
+const userIdBody = z.object({
+  userId: z
+    .number()
+    .int()
+    .refine((n) => n !== 0),
+});
+const emptyBody = z.unknown();
+const addBotsBody = z.object({ count: z.number().int().min(1).max(LOBBY_MAX_PLAYERS) });
 const readyBody = z.object({ ready: z.boolean() });
 const gameBody = z.object({ gameId: z.string().max(40) });
 const muteBody = z.object({ userId: z.number().int().positive(), muted: z.boolean() });
@@ -175,6 +192,10 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       const actor = this.playerFor(client);
       const target = this.state.players.get(String(userId));
       if (!actor || !target || !canModerate(actor, target, this.hostId())) return;
+      if (target.isBot) {
+        this.removePlayer(userId);
+        return;
+      }
       kickedUntil.set(userId, Date.now() + KICK_COOLDOWN_MINUTES * 60_000);
       const targetClient = this.clientOf(userId);
       // Remove the player now, so a held (dropped) seat can't come back either.
@@ -188,7 +209,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
     this.onMessage(LOBBY_SEND.mute, muteBody, (client, { userId, muted }) => {
       const actor = this.playerFor(client);
       const target = this.state.players.get(String(userId));
-      if (!actor || !target || !canModerate(actor, target, this.hostId())) return;
+      if (!actor || !target || target.isBot || !canModerate(actor, target, this.hostId())) return;
       target.mutedByHost = muted;
       if (muted) this.hostMuted.add(userId);
       else this.hostMuted.delete(userId);
@@ -199,7 +220,8 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
     this.onMessage(LOBBY_SEND.makeHost, userIdBody, (client, { userId }) => {
       const actor = this.playerFor(client);
       const target = this.state.players.get(String(userId));
-      if (!actor || !target?.connected || !canManageLobby(actor, this.hostId())) return;
+      if (!actor || !target?.connected || target.isBot || !canManageLobby(actor, this.hostId()))
+        return;
       this.state.hostUserId = userId;
       this.broadcast(LOBBY_RECEIVE.notice, { text: `${target.nickname} is now the host` });
     });
@@ -217,8 +239,10 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       }
       const settings = sanitizeCheckSettings(body.settings);
       for (const group of splitIntoTables(ready)) {
-        // The lobby host hosts the table they sit at; other tables are hosted by their first player.
-        const host = group.find((p) => p.userId === actor.userId) ?? group[0]!;
+        // Bots only play alongside real cousins: a bots-only table would play to nobody.
+        if (group.every((p) => p.isBot)) continue;
+        // The lobby host hosts the table they sit at; other tables are hosted by their first cousin.
+        const host = group.find((p) => p.userId === actor.userId) ?? group.find((p) => !p.isBot)!;
         const room = await matchMaker.createRoom(CHECK_ROOM, {
           serverKey: TABLE_SERVER_KEY,
           hostId: host.userId,
@@ -226,6 +250,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
             userId: p.userId,
             nickname: p.nickname,
             appearance: sanitizeAppearance(JSON.parse(p.appearance)),
+            isBot: p.isBot,
           })),
           settings,
           dropPolicy: body.dropPolicy ?? 'bot',
@@ -260,7 +285,8 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
         (body.settings ?? {}) as Parameters<typeof sanitizeCochonSettings>[0],
       );
       for (const group of splitIntoTables(ready, MAX_COCHON_PLAYERS)) {
-        const host = group.find((p) => p.userId === actor.userId) ?? group[0]!;
+        if (group.every((p) => p.isBot)) continue;
+        const host = group.find((p) => p.userId === actor.userId) ?? group.find((p) => !p.isBot)!;
         const room = await matchMaker.createRoom(COCHON_ROOM, {
           serverKey: TABLE_SERVER_KEY,
           hostId: host.userId,
@@ -268,6 +294,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
             userId: p.userId,
             nickname: p.nickname,
             appearance: sanitizeAppearance(JSON.parse(p.appearance)),
+            isBot: p.isBot,
           })),
           settings,
         });
@@ -281,6 +308,50 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
           gameId: 'cochon',
           playerIds: group.map((p) => p.userId),
         });
+      }
+    });
+
+    // ---------------------------------------------------------------- test bots
+    this.onMessage(LOBBY_SEND.addBots, addBotsBody, (client, { count }) => {
+      const actor = this.playerFor(client);
+      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      const room = LOBBY_MAX_PLAYERS - this.state.players.size;
+      if (room <= 0) {
+        client.send(LOBBY_RECEIVE.notice, {
+          text: `The fire circle is full (${LOBBY_MAX_PLAYERS}).`,
+        });
+        return;
+      }
+      for (let i = 0; i < Math.min(count, room); i++) {
+        const userId = nextBotId--;
+        const index = -userId - 1;
+        this.state.players.set(
+          String(userId),
+          new LobbyPlayer({
+            userId,
+            nickname: botNickname(index),
+            appearance: JSON.stringify(randomAppearance(index * 7919 + 13)),
+            isAdmin: false,
+            ready: true,
+            connected: true,
+            mutedByHost: false,
+            joinedAt: Date.now(),
+            isBot: true,
+          }),
+        );
+      }
+      if (count > room) {
+        client.send(LOBBY_RECEIVE.notice, {
+          text: `Only ${room} more fit in the fire circle (${LOBBY_MAX_PLAYERS} max).`,
+        });
+      }
+    });
+
+    this.onMessage(LOBBY_SEND.removeBots, emptyBody, (client) => {
+      const actor = this.playerFor(client);
+      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      for (const p of [...this.state.players.values()]) {
+        if (p.isBot) this.removePlayer(p.userId);
       }
     });
 
@@ -469,10 +540,15 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
 
   private removePlayer(userId: number): void {
     const leaving = this.state.players.get(String(userId));
-    // Out of the lobby means out of the lobby's voice chat too.
-    void lobbyServices.voice.remove(userId);
+    // Out of the lobby means out of the lobby's voice chat too (bots never have voice).
+    if (!isBotId(userId)) void lobbyServices.voice.remove(userId);
     this.state.players.delete(String(userId));
     this.sessionOf.delete(userId);
+    // Bots only keep real cousins company: when the last cousin leaves, so do they.
+    const players = [...this.state.players.values()];
+    if (!isBotId(userId) && players.every((p) => p.isBot)) {
+      for (const p of players) this.state.players.delete(String(p.userId));
+    }
     this.lastEmoteAt.delete(userId);
     if (this.state.hostUserId === userId) {
       const next = pickNextHost([...this.state.players.values()], userId);
