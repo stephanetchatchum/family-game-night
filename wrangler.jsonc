@@ -1,6 +1,6 @@
-// Cloudflare Workers config: serves the built website (client/dist), and passes the
-// game's traffic through to the game server on Render (worker/index.js), so players
-// only ever need to reach this one address. See docs/deploy.md, step 4.
+// Cloudflare Workers config: serves the built website (client/dist), plus a small
+// gateway at /game/… that passes game traffic on to the game server on Render
+// (worker/index.js), for networks that can't reach onrender.com. See docs/deploy.md.
 {
   "name": "family-game-night",
   "compatibility_date": "2026-11-01",
@@ -8,8 +8,10 @@
   "assets": {
     "directory": "./client/dist",
     "binding": "ASSETS",
-    // The worker looks at every request first, to spot game traffic.
-    "run_worker_first": true,
+    // Our code (worker/index.js) only runs for game traffic under /game/. Everything
+    // else, the whole website, is served by Cloudflare directly, so the site loads even
+    // if the gateway code had a problem.
+    "run_worker_first": ["/game/*"],
     // Unknown paths fall back to index.html (our screens use #/… links anyway).
     "not_found_handling": "single-page-application",
   },

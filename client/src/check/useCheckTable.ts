@@ -16,7 +16,7 @@ import {
   type TableReaction,
 } from '@fgn/shared';
 import { getToken } from '../api';
-import { SERVER_URL } from '../config';
+import { serverUrl } from '../config';
 
 export type TableStatus = 'connecting' | 'playing' | 'reconnecting' | 'ended' | 'error';
 
@@ -42,7 +42,7 @@ export function useCheckTable(roomId: string) {
   useEffect(() => {
     let cancelled = false;
     let room: Room | null = null;
-    const client = new Client(SERVER_URL);
+    const client = new Client(serverUrl());
     client.auth.token = getToken() ?? '';
 
     // Join a moment later: in development React mounts twice, and a throwaway join

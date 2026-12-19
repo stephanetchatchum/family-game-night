@@ -1,16 +1,19 @@
 /**
- * The website's Cloudflare Worker.
+ * The website's Cloudflare Worker: a gateway to the game server.
  *
- * It serves the built website, AND passes the game's own traffic (sign-in, lobby,
- * tables, the chase) through to the game server on Render. Players only ever talk to
- * this one address. That matters: some mobile networks can't reach onrender.com
- * directly (or only very slowly), but they can reach the website. From here the
- * traffic crosses Cloudflare's own fast network to the game server, much like the
- * WARP app does on a laptop.
+ * It ONLY runs for addresses starting with /game/ (see "run_worker_first" in
+ * wrangler.jsonc). The website's own pages and files are served by Cloudflare directly,
+ * without this code, so a problem here can never stop the website from loading.
  *
- * Game traffic = /api/…, /matchmake/… (joining rooms) and live connections (WebSockets).
- * Everything else is the website itself.
+ * /game/… is passed on to the game server on Render (/game/api/health → /api/health,
+ * and the same for joining rooms and live WebSocket connections). Some mobile networks
+ * can't reach onrender.com directly, but they can always reach the website; from here
+ * Cloudflare's own fast network carries the traffic to the game server, much like the
+ * WARP app does on a laptop. If this route ever fails, the website falls back to
+ * talking to Render directly (client/src/config.ts).
  */
+
+const PREFIX = '/game';
 
 export default {
   /**
@@ -19,19 +22,17 @@ export default {
    */
   async fetch(request, env) {
     const url = new URL(request.url);
-    const isGame =
-      url.pathname.startsWith('/api/') ||
-      url.pathname.startsWith('/matchmake/') ||
-      request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
-    if (!isGame) return env.ASSETS.fetch(request);
-
-    const target = new URL(url.pathname + url.search, env.GAME_SERVER);
+    if (url.pathname !== PREFIX && !url.pathname.startsWith(`${PREFIX}/`)) {
+      return env.ASSETS.fetch(request); // not game traffic (shouldn't happen: see above)
+    }
+    const path = url.pathname.slice(PREFIX.length) || '/';
+    const target = new URL(path + url.search, env.GAME_SERVER);
     const headers = new Headers(request.headers);
     headers.delete('Host');
     // Who the player really is (for the server's sign-in attempt limits).
     const ip = request.headers.get('CF-Connecting-IP');
     if (ip) headers.set('X-Forwarded-For', ip);
-    // WebSockets (live game connections) pass straight through too.
+    // Live WebSocket connections pass straight through too.
     return fetch(target, {
       method: request.method,
       headers,

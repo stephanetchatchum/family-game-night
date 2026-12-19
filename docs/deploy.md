@@ -121,13 +121,19 @@ is lost.
 
 ## How players reach the game server
 
-Players only ever talk to the **website's address**. The website's Cloudflare Worker
-(`worker/index.js`) passes the game traffic (sign-in, lobby, tables, the chase) on to the
-Render server set as `GAME_SERVER` in `wrangler.jsonc`. Some mobile networks can't reach
-`onrender.com` directly, but they can always reach the website, and Cloudflare's own
-network then carries the traffic quickly to Frankfurt. If you ever move the game server,
-change `GAME_SERVER` there (the `VITE_SERVER_URL` in the Cloudflare build command is no
-longer used).
+There are two routes to the same game server, and the website uses whichever answers first:
+
+- **Through the website's own address** (`/game/…`): a small Cloudflare Worker
+  (`worker/index.js`) passes the traffic on to the server set as `GAME_SERVER` in
+  `wrangler.jsonc`. Some mobile networks can't reach `onrender.com` directly, but they can
+  always reach the website, and Cloudflare's own network then carries the traffic quickly
+  to Frankfurt.
+- **Straight to Render**, the old way (`VITE_SERVER_URL` in the Cloudflare build command),
+  as a backup.
+
+The Worker only runs for `/game/…`; the website's pages are served by Cloudflare directly,
+so a problem in the gateway can't stop the site from loading. If you ever move the game
+server, change both `GAME_SERVER` and `VITE_SERVER_URL`.
 
 ## Updating the site later
 

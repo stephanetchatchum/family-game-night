@@ -6,8 +6,7 @@
  * knocking politely and show a friendly "waking up" message meanwhile.
  */
 import { useEffect, useState } from 'react';
-import type { HealthResponse } from '@fgn/shared';
-import { SERVER_URL } from './config';
+import { chooseServer } from './config';
 
 export type ServerStatus = 'checking' | 'waking' | 'online' | 'offline';
 
@@ -17,10 +16,12 @@ const SHOW_WAKING_AFTER_MS = 2_000; // don't flash the "waking" message on a fas
 
 async function ping(signal: AbortSignal): Promise<boolean> {
   try {
-    const res = await fetch(`${SERVER_URL}/api/health`, { signal, cache: 'no-store' });
-    if (!res.ok) return false;
-    const body = (await res.json()) as HealthResponse;
-    return body.ok;
+    // Tries both routes to the game server; resolves once one of them answers.
+    await Promise.race([
+      chooseServer(),
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stop')))),
+    ]);
+    return true;
   } catch {
     return false; // network error, timeout or server asleep: all mean "not yet"
   }

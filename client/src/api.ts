@@ -21,7 +21,7 @@ import type {
   AdminUser,
   ResetPasswordResponse,
 } from '@fgn/shared';
-import { SERVER_URL } from './config';
+import { chooseServer, serverUrl } from './config';
 
 const TOKEN_KEY = 'fgn.token';
 const FAMILY_CODE_KEY = 'fgn.familyCode';
@@ -70,7 +70,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   let res: Response | null = null;
   for (let attempt = 0; !res; attempt++) {
     try {
-      res = await fetch(`${SERVER_URL}/api${path}`, {
+      await chooseServer(); // which route to the game server answers (see config.ts)
+      res = await fetch(`${serverUrl()}/api${path}`, {
         method,
         headers: {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),

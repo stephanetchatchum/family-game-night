@@ -19,7 +19,7 @@ import {
   type TableReaction,
 } from '@fgn/shared';
 import { getToken } from '../api';
-import { SERVER_URL } from '../config';
+import { serverUrl } from '../config';
 import { getSettings } from '../settings';
 import type { TableStatus } from '../check/useCheckTable';
 
@@ -59,7 +59,7 @@ export function useCochonTable(roomId: string) {
   useEffect(() => {
     let cancelled = false;
     let room: Room | null = null;
-    const client = new Client(SERVER_URL);
+    const client = new Client(serverUrl());
     client.auth.token = getToken() ?? '';
     const hello = () => room?.send(COCHON_SEND.hello, { lowData: getSettings().lowData });
 
