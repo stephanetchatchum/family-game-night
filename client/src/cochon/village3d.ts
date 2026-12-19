@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { CHASE_MAP, seededRandom, walkableDepth } from '@fgn/shared';
+import { placeModel, widthAt, type ModelName, type Models, type Placement } from './models';
 
 const mat = (color: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}) =>
   new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
@@ -49,7 +50,13 @@ class Batch {
 
 const pick = <T>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length)]!;
 
-export function buildVillage(scene: THREE.Scene) {
+export function buildVillage(scene: THREE.Scene, models: Models | null) {
+  /** Model placements, added at the end (one draw call per model part). */
+  const placed = new Map<ModelName, Placement[]>();
+  const put = (name: ModelName, p: Placement) => {
+    if (!placed.has(name)) placed.set(name, []);
+    placed.get(name)!.push(p);
+  };
   const W = CHASE_MAP.width;
   const H = CHASE_MAP.height;
   const r = seededRandom(20261219);
@@ -171,16 +178,26 @@ export function buildVillage(scene: THREE.Scene) {
         // The edge of an alley: a bush or a bit of low mud wall.
         if (r() < 0.55) {
           const s = 0.8 + r() * 0.7;
-          bushes.add(
-            x,
-            s * 0.6,
-            z,
-            s,
-            s * 0.8,
-            s,
-            r() * 6,
-            pick(['#4f7a32', '#5e8c3a', '#3f6b2c'], r),
-          );
+          if (models) {
+            put(pick(['plant_bushDetailed', 'plant_bushLarge', 'plant_bush'] as const, r), {
+              x,
+              z,
+              h: 1 + r() * 0.8,
+              rot: r() * 6,
+              wide: 1.2,
+            });
+          } else {
+            bushes.add(
+              x,
+              s * 0.6,
+              z,
+              s,
+              s * 0.8,
+              s,
+              r() * 6,
+              pick(['#4f7a32', '#5e8c3a', '#3f6b2c'], r),
+            );
+          }
         } else {
           lowWalls.add(
             x,
@@ -196,7 +213,44 @@ export function buildVillage(scene: THREE.Scene) {
         continue;
       }
       const roll = r();
-      if (roll < 0.18) {
+      if (models && roll < 0.2) {
+        put(
+          pick(
+            [
+              'tree_palmTall',
+              'tree_palmBend',
+              'tree_palmDetailedTall',
+              'tree_palmDetailedShort',
+            ] as const,
+            r,
+          ),
+          {
+            x,
+            z,
+            h: 6 + r() * 4,
+            rot: r() * 6,
+          },
+        );
+      } else if (models && roll < 0.27) {
+        // A big shady mango tree.
+        put('tree_fat', { x, z, h: 6 + r() * 2, rot: r() * 6, wide: 1.3 });
+      } else if (models && roll < 0.33) {
+        // A little garden: corn, a log pile, a stump.
+        for (let k = 0; k < 6; k++) {
+          put('crops_cornStageD', {
+            x: x - 1.5 + (k % 3) * 1.5,
+            z: z - 0.8 + Math.floor(k / 3) * 1.6,
+            h: 2 + r() * 0.5,
+            rot: r() * 6,
+          });
+        }
+        put(r() < 0.5 ? 'log_stack' : 'stump_round', {
+          x: x + 2.5,
+          z: z + 1.5,
+          h: 0.9,
+          rot: r() * 6,
+        });
+      } else if (!models && roll < 0.18) {
         // A palm tree.
         const h = 4 + r() * 3;
         trunks.add(x, h / 2, z, 1, h, 1, 0, '#6b4423');
@@ -273,8 +327,77 @@ export function buildVillage(scene: THREE.Scene) {
     b.build(scene);
   }
 
+  if (models) {
+    // Tufts of grass, flowers and stones along the edges of the alleys.
+    for (let gx = 0; gx < W; gx += 2.2) {
+      for (let gz = 0; gz < H; gz += 2.2) {
+        const x = gx + (r() - 0.5) * 1.5;
+        const z = gz + (r() - 0.5) * 1.5;
+        if (x > x0 - 1 && x < x1 + 1) continue;
+        const depth = walkableDepth({ x, y: z });
+        if (depth > -0.3 || depth < -1.6 || r() > 0.4) continue;
+        const roll = r();
+        const name: ModelName =
+          roll < 0.45
+            ? pick(['grass_large', 'grass_leafs'] as const, r)
+            : roll < 0.8
+              ? pick(['flower_yellowA', 'flower_redA', 'flower_purpleA'] as const, r)
+              : pick(['rock_smallA', 'rock_smallC'] as const, r);
+        put(name, {
+          x,
+          z,
+          h: name.startsWith('rock') ? 0.4 : 0.6 + r() * 0.4,
+          rot: r() * 6,
+          wide: 1.3,
+        });
+      }
+    }
+    // Lily pads on the stream.
+    for (let z = 4; z < H; z += 6) {
+      put('lily_large', {
+        x: x0 + 1.5 + r() * (x1 - x0 - 3),
+        z: z + r() * 3,
+        h: 0.12,
+        rot: r() * 6,
+        wide: 2.5,
+      });
+    }
+    // Lanterns round the squares.
+    for (const sq of CHASE_MAP.squares) {
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + 0.6;
+        const x = sq.x + Math.cos(a) * (sq.r + 1);
+        const z = sq.y + Math.sin(a) * (sq.r + 1);
+        if (walkableDepth({ x, y: z }) < -0.6) put('lantern', { x, z, h: 3.2 });
+      }
+    }
+    // Things in the alleys (the server knows their exact size; models are fitted to it).
+    for (const o of CHASE_MAP.obstacles) {
+      if (o.kind === 'stall') {
+        const name = pick(['stall-red', 'stall-green'] as const, r);
+        put(name, {
+          x: o.x,
+          z: o.y,
+          h: 3,
+          rot: r() * 6,
+          wide: (o.r * 2.2) / widthAt(models.get(name)!, 3),
+        });
+      } else if (o.kind === 'cart') {
+        put('cart', { x: o.x, z: o.y, h: 1.8, rot: Math.PI / 2 });
+      } else if (o.kind === 'pot') {
+        put('pot_small', { x: o.x, z: o.y, h: 1.2, rot: r() * 6, wide: 1.2 });
+      }
+    }
+    // A campfire and benches at the edge of the market square.
+    const m = CHASE_MAP.spots.market;
+    put('stall-bench', { x: m.x - 12.5, z: m.y + 2, h: 0.9 });
+    put('campfire_logs', { x: m.x - 12.5, z: m.y - 2, h: 0.4, wide: 1.5 });
+    for (const [name, list] of placed) placeModel(scene, models.get(name)!, list);
+  }
+
   // Things in the alleys.
   for (const o of CHASE_MAP.obstacles) {
+    if (models && o.kind !== 'well') continue; // drawn as models above
     const g = new THREE.Group();
     if (o.kind === 'stall') {
       const table = new THREE.Mesh(

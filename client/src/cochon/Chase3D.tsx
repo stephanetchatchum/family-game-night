@@ -17,6 +17,7 @@ import {
   type ChaseEvent,
 } from '@fgn/shared';
 import { ChaseSmoother } from './chaseSample';
+import { loadModels } from './models';
 import { buildVillage } from './village3d';
 import type { ChaseFrame } from './useCochonTable';
 
@@ -193,7 +194,12 @@ export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 220);
     const smoother = new ChaseSmoother(myId, input);
-    const { ring } = buildVillage(scene);
+    // The village appears once its models have loaded (plain shapes if they can't).
+    let ring: THREE.Mesh | null = null;
+    let disposed = false;
+    void loadModels().then((models) => {
+      if (!disposed) ring = buildVillage(scene, models).ring;
+    });
 
     const animals = CHASE_MAP.animals.map((a) => {
       const m = makeAnimal(a.kind);
@@ -329,8 +335,10 @@ export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }
       camera.position.copy(camPos);
       camera.lookAt(camLook);
 
-      ring.rotation.z += dt * 0.8;
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(now / 250) * 0.3;
+      if (ring) {
+        ring.rotation.z += dt * 0.8;
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(now / 250) * 0.3;
+      }
       for (let i = puffs.length - 1; i >= 0; i--) {
         const p = puffs[i]!;
         const age = (now - p.born) / 600;
@@ -350,6 +358,7 @@ export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }
     frame = requestAnimationFrame(draw);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       scene.traverse((o) => {
