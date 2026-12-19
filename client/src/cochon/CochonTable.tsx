@@ -306,6 +306,7 @@ export function CochonTable({ roomId, user, onLeave, voiceControls }: Props) {
             info.chase ? Math.max(0, Math.ceil((info.chase.startsAt - serverNow) / 1000)) : null
           }
           canRematch={iAmHost}
+          practice={info.practice}
           onRematch={table.rematch}
           onLeave={onLeave}
         />
@@ -481,11 +482,27 @@ function GameOver(props: {
   lastResult: RoundResult | null;
   chaseStartsIn: number | null;
   canRematch: boolean;
+  practice: boolean;
   onRematch: () => void;
   onLeave: () => void;
 }) {
   const { view, nameOf } = props;
   const cochon = view.cochonTapeId;
+  if (props.practice) {
+    return (
+      <div className="table-overlay">
+        <div className="overlay-card round-card">
+          <h2>🧪 Practice chase</h2>
+          <p>
+            {cochon === view.you
+              ? '🐷 You are the runner: get to the big tree!'
+              : `🍃 You chase ${nameOf(cochon)}: get close and FLAP!`}
+          </p>
+          <p className="chase-countdown">Starting in {props.chaseStartsIn ?? 0}…</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="table-overlay">
       <Celebration burstKey={cochon ?? 0} />

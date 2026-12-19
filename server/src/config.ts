@@ -36,6 +36,8 @@ const EnvSchema = z.object({
     .min(6, 'FAMILY_CODE must be at least 6 characters.')
     .refine((code) => code !== 'change-me', 'FAMILY_CODE is still the placeholder "change-me".'),
   ADMIN_NICKNAMES: commaList,
+  // Who gets the testing tools (test bots, practice chase). They must also be an admin.
+  TESTER_NICKNAMES: commaList,
   // Admin nicknames are reserved: signing up as one also needs this code, so a cousin
   // can't grab "Stephane" first and become admin. If unset, nobody can claim them.
   ADMIN_SETUP_CODE: optionalNonEmpty(
@@ -66,6 +68,8 @@ export interface Config {
   /** The family code exactly as written in the settings (shown to admins). */
   familyCodeDisplay: string;
   adminNicknames: string[];
+  /** Admins who also get the testing tools. */
+  testerNicknames: string[];
   adminSetupCode: string | null;
   clientOrigins: string[];
   databaseUrl: string | null;
@@ -92,6 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     familyCode: normalizeFamilyCode(parsed.FAMILY_CODE),
     familyCodeDisplay: parsed.FAMILY_CODE.trim(),
     adminNicknames: parsed.ADMIN_NICKNAMES,
+    testerNicknames: parsed.TESTER_NICKNAMES.length ? parsed.TESTER_NICKNAMES : ['Stephane'],
     adminSetupCode: parsed.ADMIN_SETUP_CODE ?? null,
     clientOrigins: parsed.CLIENT_ORIGINS,
     databaseUrl: parsed.DATABASE_URL ?? null,

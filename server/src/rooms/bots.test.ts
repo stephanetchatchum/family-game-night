@@ -10,11 +10,15 @@ import {
   LOBBY_SEND,
   TABLE_RECEIVE,
   TABLE_SEND,
+  nicknameKey,
+  type ChaseSnapshot,
   type CheckEvent,
+  type CochonTableInfo,
   type CheckView,
   type CochonView,
 } from '@fgn/shared';
-import { recordAwards } from '../leaderboard/leaderboard.js';
+import { getLeaderboard, recordAwards } from '../leaderboard/leaderboard.js';
+import { lobbyServices } from './LobbyRoom.js';
 import { startGameTestServer, until, type GameTestServer } from '../testing/gameTestServer.js';
 import { tableTiming } from './CheckTableRoom.js';
 import { cochonTiming } from './CochonTableRoom.js';
@@ -37,8 +41,15 @@ afterAll(() => server.close());
 type Player = { userId: number; isBot: boolean; ready: boolean; tableId: string };
 const playersOf = (lobby: Room) => [...lobby.state.players.values()] as Player[];
 
+/** The tester: an admin whose nickname is on the testers list. */
+async function makeTester() {
+  const tester = await server.makeCousin('Tester', true);
+  lobbyServices.testerKeys.add(nicknameKey(tester.nickname));
+  return tester;
+}
+
 async function hostWithBots(bots: number) {
-  const host = await server.makeCousin();
+  const host = await makeTester();
   const lobby = await server.joinLobby(host.token);
   await until(() => lobby.state.players.size === 1);
   let started: { roomId: string } | null = null;
@@ -52,7 +63,7 @@ async function hostWithBots(bots: number) {
 }
 
 describe('test bots in the lobby', () => {
-  it('the host adds bots: always ready, negative ids, removable', async () => {
+  it('the tester adds bots: always ready, negative ids, removable', async () => {
     const { lobby } = await hostWithBots(3);
     const bots = playersOf(lobby).filter((p) => p.isBot);
     expect(bots).toHaveLength(3);
@@ -63,15 +74,47 @@ describe('test bots in the lobby', () => {
     await until(() => lobby.state.players.size === 1);
   });
 
-  it('other cousins cannot add bots', async () => {
-    const { lobby } = await hostWithBots(0);
-    const other = await server.makeCousin();
-    const otherLobby = await server.joinLobby(other.token);
-    await until(() => lobby.state.players.size === 2);
-    otherLobby.send(LOBBY_SEND.addBots, { count: 2 });
-    await new Promise((r) => setTimeout(r, 200));
-    expect(lobby.state.players.size).toBe(2);
+  it('nobody else can use the testing tools, not even another admin or the host', async () => {
+    const admin = await server.makeCousin('OtherAdmin', true);
+    const lobby = await server.joinLobby(admin.token);
+    await until(() => lobby.state.players.size === 1);
+    const me = playersOf(lobby)[0] as Player & { isTester: boolean };
+    expect(me.isTester).toBe(false);
+    lobby.send(LOBBY_SEND.addBots, { count: 2 });
+    lobby.send(LOBBY_SEND.startPractice, { role: 'runner', bots: 2 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lobby.state.players.size).toBe(1);
+    expect(playersOf(lobby)[0]!.tableId).toBe('');
   });
+});
+
+describe('practice chase (testing tool)', () => {
+  it('goes straight to the chase with bots, and saves no points', async () => {
+    const tester = await makeTester();
+    const lobby = await server.joinLobby(tester.token);
+    await until(() => lobby.state.players.size === 1);
+    let started: { roomId: string } | null = null;
+    lobby.onMessage(LOBBY_RECEIVE.tableStarted, (m: { roomId: string }) => (started = m));
+    lobby.send(LOBBY_SEND.startPractice, { role: 'chaser', bots: 2 });
+    await until(() => started !== null);
+    const table = await server.joinTable(tester.token, started!.roomId);
+    let info: CochonTableInfo | null = null;
+    let snap: ChaseSnapshot | null = null;
+    table.onMessage(COCHON_RECEIVE.info, (i: CochonTableInfo) => (info = i));
+    table.onMessage(COCHON_RECEIVE.chase, (c: ChaseSnapshot) => (snap = c));
+    for (const type of [COCHON_RECEIVE.view, COCHON_RECEIVE.events, COCHON_RECEIVE.chaseEvents])
+      table.onMessage(type, () => undefined);
+    table.onMessage(COCHON_RECEIVE.ping, (p: { n: number }) => table.send(COCHON_SEND.pong, p));
+    table.send(COCHON_SEND.hello, {});
+    await until(() => info !== null);
+    const i = info as unknown as CochonTableInfo;
+    expect(i.practice).toBe(true);
+    expect(i.seats).toHaveLength(3);
+    expect(i.chase!.runnerId).toBeLessThan(0); // a bot runs, I chase
+    await until(() => snap !== null, 8000);
+    const board = await getLeaderboard(server.db, 'month', new Date(), 'cochon');
+    expect(board.rows.some((r) => r.userId === tester.id)).toBe(false);
+  }, 15_000);
 });
 
 describe('bots play Check Game', () => {

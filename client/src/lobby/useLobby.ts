@@ -55,6 +55,7 @@ interface RawPlayer {
   tableId?: string;
   tableGame?: string;
   isBot?: boolean;
+  isTester?: boolean;
 }
 interface RawState {
   players: Record<string, RawPlayer>;
@@ -87,6 +88,7 @@ function toView(state: { toJSON(): unknown }): LobbyView {
       tableId: p.tableId ?? '',
       tableGame: p.tableGame ?? '',
       isBot: p.isBot ?? false,
+      isTester: p.isTester ?? false,
     }))
     .sort((a, b) => a.joinedAt - b.joinedAt);
   return { players, hostUserId: raw.hostUserId || null, selectedGame: raw.selectedGame };
@@ -259,5 +261,7 @@ export function useLobby() {
     startCochon: (settings: CochonSettings) => send(LOBBY_SEND.startCochon, { settings }),
     addBots: (count: number) => send(LOBBY_SEND.addBots, { count }),
     removeBots: () => send(LOBBY_SEND.removeBots, {}),
+    startPractice: (role: 'runner' | 'chaser', bots: number, autoFlap: boolean) =>
+      send(LOBBY_SEND.startPractice, { role, bots, autoFlap }),
   };
 }

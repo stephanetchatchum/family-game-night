@@ -4,7 +4,7 @@
  */
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { CHECK_ROOM, COCHON_ROOM, ROOM_NAMES } from '@fgn/shared';
+import { CHECK_ROOM, COCHON_ROOM, ROOM_NAMES, nicknameKey } from '@fgn/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/db.js';
 import { registerHttpRoutes } from './http.js';
@@ -21,6 +21,7 @@ export function createGameServer(
 ): Server {
   lobbyServices.db = db;
   lobbyServices.voice = voice;
+  lobbyServices.testerKeys = new Set(config.testerNicknames.map(nicknameKey));
 
   // Colyseus adds its own "any website may call me" headers to every response.
   // Replace that with our rule: only our own website (CLIENT_ORIGINS), or any site

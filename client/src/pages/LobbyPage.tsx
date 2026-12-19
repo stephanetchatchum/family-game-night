@@ -272,12 +272,14 @@ export function LobbyPage({ user, onSignOut }: Props) {
               {iCanManage && lobby.view?.selectedGame === 'cochon' && !myTableId && (
                 <CochonSetup readyCount={readyFree} onDeal={lobby.startCochon} />
               )}
-              {iCanManage && (
+              {me?.isTester && (
                 <BotPanel
                   botCount={players.filter((p) => p.isBot).length}
                   playerCount={players.length}
+                  atTable={!!myTableId}
                   onAdd={lobby.addBots}
                   onRemoveAll={lobby.removeBots}
+                  onPractice={lobby.startPractice}
                 />
               )}
               <VoicePanel voice={voice} />

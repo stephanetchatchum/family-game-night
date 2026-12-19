@@ -16,8 +16,9 @@ export const LOBBY_SEND = {
   makeHost: 'makeHost', // { userId: number }                  host or admin
   emote: 'emote', // { kind: Emote }
   startCheck: 'startCheck', // { settings, dropPolicy }  host or admin: seat ready cousins at tables
-  addBots: 'addBots', // { count: number }  host or admin: test bots join the fire circle
-  removeBots: 'removeBots', // host or admin: all test bots leave
+  addBots: 'addBots', // { count: number }  tester: test bots join the fire circle
+  removeBots: 'removeBots', // tester: all test bots leave
+  startPractice: 'startPractice', // tester: { role, bots, autoFlap } straight to a practice chase
   startCochon: 'startCochon', // { settings }  host or admin: Cochon Tapé tables (3–8 each)
   chat: 'chat', // { text: string }
   chatDelete: 'chatDelete', // { id: number }   your own message, or host/admin
@@ -111,8 +112,11 @@ export interface LobbyPlayerView {
   /** The game table they're sitting at ('' = none). */
   tableId: string;
   /** Which game that table plays ('check', 'cochon'; '' = none). */
-  tableGame: string; /** A test bot (played by the server, never gets points). */
+  tableGame: string;
+  /** A test bot (played by the server, never gets points). */
   isBot: boolean;
+  /** Has the testing tools (only Stephane). */
+  isTester: boolean;
 }
 
 export interface LobbyView {

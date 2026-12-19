@@ -40,6 +40,7 @@ import {
   botNickname,
   isBotId,
   randomAppearance,
+  nicknameKey,
   MAX_PLAYERS,
   canManageLobby,
   sanitizeAppearance,
@@ -70,6 +71,8 @@ export const LobbyPlayer = schema(
     tableGame: t.string().default(''),
     /** A test bot (the server plays for it; never gets points). */
     isBot: t.boolean().default(false),
+    /** Has the testing tools (bots, practice chase). */
+    isTester: t.boolean().default(false),
   },
   'LobbyPlayer',
 );
@@ -88,10 +91,20 @@ export const LobbyState = schema(
 export type LobbyState = SchemaType<typeof LobbyState>;
 
 /** Database and voice access for the lobby, set once at startup (see gameServer.ts). */
-export const lobbyServices: { db: Db | null; voice: VoiceService } = {
+export const lobbyServices: {
+  db: Db | null;
+  voice: VoiceService;
+  /** Nickname keys of the admins who get the testing tools. */
+  testerKeys: Set<string>;
+} = {
   db: null,
   voice: disabledVoice,
+  testerKeys: new Set(),
 };
+
+/** Testing tools (bots, practice chase): only listed admins. */
+const isTester = (user: { isAdmin: boolean; nickname: string }) =>
+  user.isAdmin && lobbyServices.testerKeys.has(nicknameKey(user.nickname));
 
 /** The running lobby (there is only ever one), so HTTP routes can check membership. */
 let activeLobby: LobbyRoom | null = null;
@@ -139,6 +152,15 @@ const userIdBody = z.object({
     .refine((n) => n !== 0),
 });
 const emptyBody = z.unknown();
+const practiceBody = z.object({
+  role: z.enum(['runner', 'chaser']),
+  bots: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_COCHON_PLAYERS - 1),
+  autoFlap: z.boolean().optional(),
+});
 const addBotsBody = z.object({ count: z.number().int().min(1).max(LOBBY_MAX_PLAYERS) });
 const readyBody = z.object({ ready: z.boolean() });
 const gameBody = z.object({ gameId: z.string().max(40) });
@@ -314,7 +336,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
     // ---------------------------------------------------------------- test bots
     this.onMessage(LOBBY_SEND.addBots, addBotsBody, (client, { count }) => {
       const actor = this.playerFor(client);
-      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      if (!actor?.isTester) return;
       const room = LOBBY_MAX_PLAYERS - this.state.players.size;
       if (room <= 0) {
         client.send(LOBBY_RECEIVE.notice, {
@@ -349,10 +371,48 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
 
     this.onMessage(LOBBY_SEND.removeBots, emptyBody, (client) => {
       const actor = this.playerFor(client);
-      if (!actor || !canManageLobby(actor, this.hostId())) return;
+      if (!actor?.isTester) return;
       for (const p of [...this.state.players.values()]) {
         if (p.isBot) this.removePlayer(p.userId);
       }
+    });
+
+    // Practice chase: straight to the Cochon Tapé chase, you plus bots. No points.
+    this.onMessage(LOBBY_SEND.startPractice, practiceBody, async (client, body) => {
+      const actor = this.playerFor(client);
+      if (!actor?.isTester || actor.tableId) return;
+      const bots = Array.from({ length: body.bots }, () => {
+        const userId = nextBotId--;
+        const index = -userId - 1;
+        return {
+          userId,
+          nickname: botNickname(index),
+          appearance: randomAppearance(index * 7919 + 13),
+          isBot: true,
+        };
+      });
+      const room = await matchMaker.createRoom(COCHON_ROOM, {
+        serverKey: TABLE_SERVER_KEY,
+        hostId: actor.userId,
+        seats: [
+          {
+            userId: actor.userId,
+            nickname: actor.nickname,
+            appearance: sanitizeAppearance(JSON.parse(actor.appearance)),
+          },
+          ...bots,
+        ],
+        settings: sanitizeCochonSettings({ autoFlap: body.autoFlap }),
+        practice: { runnerId: body.role === 'runner' ? actor.userId : bots[0]!.userId },
+      });
+      actor.tableId = room.roomId;
+      actor.tableGame = 'cochon';
+      actor.ready = false;
+      client.send(LOBBY_RECEIVE.tableStarted, {
+        roomId: room.roomId,
+        gameId: 'cochon',
+        playerIds: [actor.userId],
+      });
     });
 
     // ---------------------------------------------------------------- chat
@@ -473,6 +533,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
       existing.connected = true;
       existing.nickname = user.nickname;
       existing.appearance = JSON.stringify(user.appearance); // may have just been edited
+      existing.isTester = isTester(user);
     } else {
       this.state.players.set(
         key,
@@ -485,6 +546,7 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
           connected: true,
           mutedByHost: this.hostMuted.has(user.id),
           joinedAt: Date.now(),
+          isTester: isTester(user),
         }),
       );
     }

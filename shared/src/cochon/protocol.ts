@@ -45,6 +45,8 @@ export interface CochonTableInfo {
   matchNumber: number;
   /** The chase is on (or null). */
   chase: { runnerId: number; startsAt: number } | null;
+  /** A practice chase (testing tool): no cards, no points. */
+  practice: boolean;
 }
 
 /** How long the round result stays up before the next deal. */

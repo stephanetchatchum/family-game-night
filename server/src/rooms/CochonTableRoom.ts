@@ -63,6 +63,8 @@ export interface CreateCochonOptions {
   settings: CochonSettings;
   /** Tests only: a fixed shuffle. */
   seed?: number;
+  /** Testing tool: skip the cards and go straight to the chase, with this runner. */
+  practice?: { runnerId: number };
 }
 
 type TableClient = Client<{ auth: PublicUser }>;
@@ -79,6 +81,8 @@ export const cochonTiming = {
   botDelayScale: 1,
 };
 const RECONNECT_SECONDS = 120;
+/** Practice chase: a short countdown before it starts. */
+const PRACTICE_COUNTDOWN_MS = 3000;
 /** Until we've measured someone, assume this round trip. */
 const DEFAULT_RTT = 150;
 
@@ -109,6 +113,8 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
   private emptySince: number | null = null;
   private closing = false;
   private lastReactionAt = new Map<number, number>();
+  /** Practice chase runner (testing tool), or null for a real game. */
+  private practiceRunner: number | null = null;
   /** Per bot: what it means to do, and when (a human-like pause first). */
   private botPlans = new Map<number, { key: string; at: number }>();
 
@@ -128,7 +134,9 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
       settings: options.settings,
       matchNumber: 1,
       chase: null,
+      practice: !!options.practice,
     };
+    this.practiceRunner = options.practice?.runnerId ?? null;
     this.newGame();
 
     this.onMessage(COCHON_SEND.pass, passBody, (client, b) =>
@@ -256,6 +264,20 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     this.roundOverAt = null;
     this.gameOverAt = null;
     this.pointsRecorded = false;
+    if (this.practiceRunner !== null) this.setUpPractice(this.practiceRunner);
+  }
+
+  /** Practice chase: no cards, the runner is "already" the Cochon Tapé, no points. */
+  private setUpPractice(runnerId: number): void {
+    const now = Date.now();
+    const runner = this.game.players.find((p) => p.id === runnerId);
+    if (runner) runner.syllables = 4;
+    this.game.phase = 'game-over';
+    this.game.cochonTapeId = runnerId;
+    this.game.deadline = null;
+    this.gameOverAt = now;
+    this.pointsRecorded = true; // never saved
+    this.info.chase = { runnerId, startsAt: now + PRACTICE_COUNTDOWN_MS };
   }
 
   private ownsSeat(client: TableClient): boolean {
