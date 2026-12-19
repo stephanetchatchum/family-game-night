@@ -12,7 +12,7 @@ import { CHASE_MAP, type CochonTableInfo, type PublicUser } from '@fgn/shared';
 import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
-import { sampleChase } from './chaseSample';
+import { ChaseSmoother, sampleChase } from './chaseSample';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
 
@@ -107,10 +107,12 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
     actions.current = { boost: table.boost, flap: table.flap };
   });
   const lastSent = useRef({ x: 0, y: 0, at: 0 });
+  const setInputRef = useRef(table.setChaseInput);
   const pushRef = useRef((jx: number, jy: number) => {
     // Screen → map: up the screen = along the road, right = across it.
     const x = -jy;
     const y = jx;
+    setInputRef.current(x, y); // my character moves at once (no waiting for the server)
     const now = performance.now();
     const changed =
       Math.abs(x - lastSent.current.x) > 0.05 || Math.abs(y - lastSent.current.y) > 0.05;
@@ -243,6 +245,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
           <Suspense fallback={<p className="chase-loading">Building the village…</p>}>
             <Chase3D
               frames={table.chaseFrames}
+              input={table.chaseInput}
               seats={info.seats}
               runnerId={runnerId}
               myId={user.id}
@@ -360,9 +363,10 @@ function FlatMap({
   const refs = useRef(new Map<number, HTMLDivElement>());
   const animalRefs = useRef<(HTMLSpanElement | null)[]>([]);
   useEffect(() => {
+    const smoother = new ChaseSmoother(myId, table.chaseInput);
     let frame = 0;
     const draw = () => {
-      const s = sampleChase(table.chaseFrames.current);
+      const s = smoother.sample(table.chaseFrames.current);
       if (s) {
         for (const [id, p] of s.poses) {
           const el = refs.current.get(id);
@@ -382,7 +386,7 @@ function FlatMap({
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [table.chaseFrames, L, W]);
+  }, [table.chaseFrames, table.chaseInput, myId, L, W]);
 
   return (
     <div className="chase-field" style={{ aspectRatio: `${L} / ${W}` }}>

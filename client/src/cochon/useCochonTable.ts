@@ -43,6 +43,8 @@ export function useCochonTable(roomId: string) {
   /** The last two chase frames (drawn smoothly in between); kept in a ref, no re-render. */
   const chaseFrames = useRef<ChaseFrame[]>([]);
   const [chaseOn, setChaseOn] = useState(false);
+  /** My joystick direction right now (map space), for moving my character instantly. */
+  const chaseInput = useRef({ x: 0, y: 0 });
   const [chaseOutcome, setChaseOutcome] = useState<ChaseSnapshot['outcome']>(null);
   const roomRef = useRef<Room | null>(null);
   /** Server clock minus ours (phones' clocks are often a little off). */
@@ -97,7 +99,8 @@ export function useCochonTable(roomId: string) {
         ]),
       );
       r.onMessage(COCHON_RECEIVE.chase, (snap: ChaseSnapshot) => {
-        chaseFrames.current = [...chaseFrames.current.slice(-1), { at: performance.now(), snap }];
+        // Keep a short history: screens draw between snapshots, slightly in the past.
+        chaseFrames.current = [...chaseFrames.current.slice(-19), { at: performance.now(), snap }];
         setChaseOn(true);
         setChaseOutcome(snap.outcome);
       });
@@ -153,6 +156,10 @@ export function useCochonTable(roomId: string) {
     refused,
     reactions,
     chaseFrames,
+    chaseInput,
+    setChaseInput: (x: number, y: number) => {
+      chaseInput.current = { x, y };
+    },
     chaseOn,
     chaseOutcome,
     pass: (cardId: string) => send(COCHON_SEND.pass, { cardId }),

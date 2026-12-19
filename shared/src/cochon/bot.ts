@@ -46,7 +46,10 @@ export function chaseBotDirection(state: ChaseState, playerId: number, random: (
   const me = state.pos[playerId];
   if (!me) return { x: 0, y: 0 };
   const isRunner = playerId === state.runnerId;
-  const target = isRunner ? CHASE_MAP.goal : (state.pos[state.runnerId] ?? me);
+  // Chasers aim a little behind the runner and wobble: they're cousins, not missiles.
+  const runnerPos = state.pos[state.runnerId] ?? me;
+  const wobble = Math.sin(Date.now() / 700 + playerId) * 3;
+  const target = isRunner ? CHASE_MAP.goal : { x: runnerPos.x - 1.5, y: runnerPos.y + wobble };
   let x = target.x - me.x;
   let y = target.y - me.y;
   const len = Math.hypot(x, y);
@@ -63,7 +66,7 @@ export function chaseBotDirection(state: ChaseState, playerId: number, random: (
     }
   }
   const jitter = (random() - 0.5) * 0.3;
-  const speed = isRunner ? 1 : 0.8;
+  const speed = isRunner ? 1 : 0.85;
   const l2 = Math.hypot(x + jitter, y - jitter) || 1;
   return { x: ((x + jitter) / l2) * speed, y: ((y - jitter) / l2) * speed };
 }
@@ -85,7 +88,7 @@ export function chaseBotButtons(
   }
   const d = Math.hypot(runner.x - me.x, runner.y - me.y);
   return {
-    boost: d > 6 && d < 16 && random() < 0.05,
+    boost: d > 6 && d < 16 && random() < 0.02,
     flap: !state.settings.autoFlap && d < CHASE.flapRange && random() < 0.08,
   };
 }

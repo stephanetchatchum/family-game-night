@@ -72,22 +72,24 @@ export const CHASE_MAP = {
 
 export const CHASE = {
   runnerSpeed: 15, // units per second
-  chaserSpeed: 16.2, // slightly faster, so the runner needs their boost
-  slowedSpeed: 6.5,
+  // A touch slower than the runner: chasers catch up with their boost, or when the
+  // runner bumps into things. Otherwise a good runner can stay ahead.
+  chaserSpeed: 14.6,
+  slowedSpeed: 8.5,
   bodyRadius: 1.2,
   animalRadius: 1.1,
   flapRange: 4.2,
   flapCooldownMs: 1200,
-  flapSlowMs: 650,
+  flapSlowMs: 500,
   /** After a flap the runner can't be flapped again for a moment: time to escape. */
   flapImmuneMs: 1500,
   /** Swinging the leaf costs the chaser a moment too. */
-  flapRecoverMs: 450,
+  flapRecoverMs: 750,
   stumbleMs: 600,
   /** An animal can't trip the same player again straight away. */
   stumbleImmuneMs: 1500,
   runnerBoost: { factor: 1.8, ms: 1100, cooldownMs: 5000 },
-  chaserBoost: { factor: 1.5, ms: 800, cooldownMs: 8000 },
+  chaserBoost: { factor: 1.6, ms: 900, cooldownMs: 6000 },
 } as const;
 
 /** Where animal `i` is, `ms` after the chase started (the same on server and screens). */
@@ -222,6 +224,14 @@ export function flap(state: ChaseState, chaserId: number, now: number): ChaseEve
   return { type: 'bonk', by: chaserId };
 }
 
+/**
+ * Move a body one step: the same function the server uses, so screens can move your
+ * own character instantly (and it matches what the server will say).
+ */
+export function stepBody(p: Vec, dir: Vec, speed: number, dt: number): Vec {
+  return collide({ x: p.x + dir.x * speed * dt, y: p.y + dir.y * speed * dt });
+}
+
 /** Keep a point on the map and out of huts, stalls and trees. */
 function collide(p: Vec): Vec {
   const r = CHASE.bodyRadius;
@@ -262,7 +272,7 @@ export function stepChase(
     if (now < (state.slowUntil[id] ?? 0)) speed = Math.min(speed, CHASE.slowedSpeed);
     const dir = state.input[id] ?? { x: 0, y: 0 };
     const p = state.pos[id]!;
-    state.pos[id] = collide({ x: p.x + dir.x * speed * dt, y: p.y + dir.y * speed * dt });
+    state.pos[id] = stepBody(p, dir, speed, dt);
     if (Math.hypot(dir.x, dir.y) > 0.1) state.heading[id] = Math.atan2(dir.y, dir.x);
 
     // Bumped into a chicken or a goat?
@@ -277,7 +287,19 @@ export function stepChase(
     });
   }
 
+  // Chasers can't stand inside the runner: they're pushed back out (no "super glue").
   const runner = state.pos[state.runnerId]!;
+  for (const id of state.chaserIds) {
+    const c = state.pos[id]!;
+    const d = dist(c, runner);
+    const min = CHASE.bodyRadius * 2;
+    if (d < min && d > 0) {
+      state.pos[id] = collide({
+        x: runner.x + ((c.x - runner.x) / d) * min,
+        y: runner.y + ((c.y - runner.y) / d) * min,
+      });
+    }
+  }
   const g = CHASE_MAP.goal;
   if (dist(runner, g) <= g.r + CHASE.bodyRadius + 0.6) {
     return [...events, ...finish(state, 'safe', now)];

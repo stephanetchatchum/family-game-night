@@ -16,7 +16,7 @@ import {
   type CharacterAppearance,
   type ChaseEvent,
 } from '@fgn/shared';
-import { sampleChase } from './chaseSample';
+import { ChaseSmoother } from './chaseSample';
 import type { ChaseFrame } from './useCochonTable';
 
 interface Seat {
@@ -27,6 +27,8 @@ interface Seat {
 
 interface Props {
   frames: { current: ChaseFrame[] };
+  /** My joystick direction (map space), for instant movement. */
+  input: { current: { x: number; y: number } };
   seats: Seat[];
   runnerId: number;
   myId: number;
@@ -255,7 +257,7 @@ function makeAnimal(kind: 'chicken' | 'goat') {
   return g;
 }
 
-export function Chase3D({ frames, seats, runnerId, myId, events }: Props) {
+export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const eventsRef = useRef(events);
   useEffect(() => {
@@ -278,6 +280,7 @@ export function Chase3D({ frames, seats, runnerId, myId, events }: Props) {
     scene.add(sun);
 
     const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 200);
+    const smoother = new ChaseSmoother(myId, input);
 
     // Ground, road and the edge of the village.
     const L = CHASE_MAP.length;
@@ -406,7 +409,7 @@ export function Chase3D({ frames, seats, runnerId, myId, events }: Props) {
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const sample = sampleChase(frames.current, now);
+      const sample = smoother.sample(frames.current, now);
 
       // New events: flaps swing the leaf, hits and stumbles wobble the victim.
       for (const { key, event } of eventsRef.current) {
@@ -509,7 +512,7 @@ export function Chase3D({ frames, seats, runnerId, myId, events }: Props) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [frames, seats, runnerId, myId]);
+  }, [frames, input, seats, runnerId, myId]);
 
   return <div ref={hostRef} className="chase-3d" />;
 }
