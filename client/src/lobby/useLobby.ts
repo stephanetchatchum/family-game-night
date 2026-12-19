@@ -261,6 +261,7 @@ export function useLobby() {
     startCochon: (settings: CochonSettings) => send(LOBBY_SEND.startCochon, { settings }),
     addBots: (count: number) => send(LOBBY_SEND.addBots, { count }),
     removeBots: () => send(LOBBY_SEND.removeBots, {}),
+    leaveTable: () => send(LOBBY_SEND.leaveTable, {}),
     startPractice: (role: 'runner' | 'chaser', bots: number, autoFlap: boolean) =>
       send(LOBBY_SEND.startPractice, { role, bots, autoFlap }),
   };

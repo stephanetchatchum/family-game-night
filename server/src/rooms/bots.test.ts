@@ -187,3 +187,42 @@ describe('points', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe('leaving a table', () => {
+  it('"Leave table" in the lobby frees you during a game, and an empty table closes', async () => {
+    const { lobby, started } = await hostWithBots(2);
+    lobby.send(LOBBY_SEND.startCheck, { settings: {}, dropPolicy: 'bot' });
+    await until(() => started() !== null);
+    await until(() => playersOf(lobby).some((p) => !p.isBot && p.tableId));
+    lobby.send(LOBBY_SEND.leaveTable, {});
+    await until(() => playersOf(lobby).every((p) => !p.tableId)); // bots freed too: table closed
+  });
+
+  it('going back to the fire after a finished chase frees you straight away', async () => {
+    const tester = await makeTester();
+    const lobby = await server.joinLobby(tester.token);
+    await until(() => lobby.state.players.size === 1);
+    let started: { roomId: string } | null = null;
+    lobby.onMessage(LOBBY_RECEIVE.tableStarted, (m: { roomId: string }) => (started = m));
+    lobby.send(LOBBY_SEND.startPractice, { role: 'runner', bots: 2 });
+    await until(() => started !== null);
+    const table = await server.joinTable(tester.token, started!.roomId);
+    let snap: ChaseSnapshot | null = null;
+    table.onMessage(COCHON_RECEIVE.chase, (c: ChaseSnapshot) => (snap = c));
+    for (const type of [
+      COCHON_RECEIVE.view,
+      COCHON_RECEIVE.info,
+      COCHON_RECEIVE.events,
+      COCHON_RECEIVE.chaseEvents,
+      COCHON_RECEIVE.ping,
+    ])
+      table.onMessage(type, () => undefined);
+    table.send(COCHON_SEND.hello, {});
+    await until(() => snap !== null, 8000);
+    table.send(COCHON_SEND.skipChase, {});
+    await until(() => (snap as ChaseSnapshot | null)?.outcome != null);
+    expect(playersOf(lobby)[0]!.tableId).not.toBe('');
+    await table.leave();
+    await until(() => playersOf(lobby)[0]!.tableId === '');
+  }, 15_000);
+});

@@ -54,6 +54,7 @@ import { toPublic } from '../accounts/users.js';
 import type { Db } from '../db/db.js';
 import { disabledVoice, type VoiceService } from '../voice/voiceService.js';
 import { TABLE_SERVER_KEY } from './tableKey.js';
+import { openTables } from './tables.js';
 
 export const LobbyPlayer = schema(
   {
@@ -122,6 +123,15 @@ export function notifyTableEnded(roomId: string): void {
   }
 }
 
+/** One cousin is done with their table (left a finished game): free them in the lobby. */
+export function notifyLeftTable(roomId: string, userId: number): void {
+  const player = activeLobby?.state.players.get(String(userId));
+  if (player && player.tableId === roomId) {
+    player.tableId = '';
+    player.tableGame = '';
+  }
+}
+
 /** Split cousins into tables of at most 6, as even as possible (7 -> 4 + 3). */
 export function splitIntoTables<T>(players: T[], maxPerTable = MAX_PLAYERS): T[][] {
   const tables = Math.ceil(players.length / maxPerTable);
@@ -157,7 +167,7 @@ const practiceBody = z.object({
   bots: z
     .number()
     .int()
-    .min(1)
+    .min(MIN_COCHON_PLAYERS - 1)
     .max(MAX_COCHON_PLAYERS - 1),
   autoFlap: z.boolean().optional(),
 });
@@ -413,6 +423,17 @@ export class LobbyRoom extends Room<{ state: LobbyState; client: LobbyClient }> 
         gameId: 'cochon',
         playerIds: [actor.userId],
       });
+    });
+
+    // Leave table: you're done with it, even if the game is still going (the table
+    // carries on without you, and closes once every cousin has left).
+    this.onMessage(LOBBY_SEND.leaveTable, emptyBody, (client) => {
+      const player = this.playerFor(client);
+      if (!player?.tableId) return;
+      const roomId = player.tableId;
+      player.tableId = '';
+      player.tableGame = '';
+      openTables.get(roomId)?.playerLeft(player.userId);
     });
 
     // ---------------------------------------------------------------- chat

@@ -20,6 +20,7 @@ export const LOBBY_SEND = {
   removeBots: 'removeBots', // tester: all test bots leave
   startPractice: 'startPractice', // tester: { role, bots, autoFlap } straight to a practice chase
   startCochon: 'startCochon', // { settings }  host or admin: Cochon Tapé tables (3–8 each)
+  leaveTable: 'leaveTable', // you're done with your table (it carries on without you)
   chat: 'chat', // { text: string }
   chatDelete: 'chatDelete', // { id: number }   your own message, or host/admin
   chatReport: 'chatReport', // { id: number }   tell the admins about a message

@@ -53,7 +53,8 @@ import {
 import { userForToken } from '../accounts/sessions.js';
 import { toPublic } from '../accounts/users.js';
 import { recordAwards } from '../leaderboard/leaderboard.js';
-import { lobbyServices, notifyTableEnded } from './LobbyRoom.js';
+import { lobbyServices, notifyLeftTable, notifyTableEnded } from './LobbyRoom.js';
+import { openTables } from './tables.js';
 import { TABLE_SERVER_KEY } from './tableKey.js';
 
 export interface CreateCochonOptions {
@@ -81,6 +82,8 @@ export const cochonTiming = {
   botDelayScale: 1,
 };
 const RECONNECT_SECONDS = 120;
+/** A finished table closes after this long, so nobody stays stuck at it. */
+const FINISHED_CLOSE_MS = 90_000;
 /** Practice chase: a short countdown before it starts. */
 const PRACTICE_COUNTDOWN_MS = 3000;
 /** Until we've measured someone, assume this round trip. */
@@ -113,6 +116,10 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
   private emptySince: number | null = null;
   private closing = false;
   private lastReactionAt = new Map<number, number>();
+  /** Cousins who chose to leave this table (they won't be back). */
+  private leftForGood = new Set<number>();
+  /** When the game finished (finished tables close after a while). */
+  private finishedSince: number | null = null;
   /** Practice chase runner (testing tool), or null for a real game. */
   private practiceRunner: number | null = null;
   /** Per bot: what it means to do, and when (a human-like pause first). */
@@ -122,6 +129,7 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     if (options?.serverKey !== TABLE_SERVER_KEY) {
       throw new ServerError(403, 'Tables are started by the host in the lobby.');
     }
+    openTables.set(this.roomId, { playerLeft: (userId) => this.playerLeft(userId) });
     void this.setPrivate(true);
     this.autoDispose = false;
     this.emptySince = Date.now();
@@ -222,6 +230,7 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     const old = this.sessionOf.get(user.id);
     if (old && old !== client.sessionId) this.clients.get(old)?.leave(); // newest tab wins
     this.sessionOf.set(user.id, client.sessionId);
+    this.leftForGood.delete(user.id);
     this.markConnected(user.id, true);
     client.send(COCHON_RECEIVE.info, this.info);
     client.send(COCHON_RECEIVE.view, cochonViewFor(this.game, user.id));
@@ -242,11 +251,28 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
 
   override onLeave(client: TableClient): void {
     if (!this.ownsSeat(client)) return;
-    this.sessionOf.delete(client.auth!.id);
-    this.markConnected(client.auth!.id, false);
+    const userId = client.auth!.id;
+    this.sessionOf.delete(userId);
+    this.markConnected(userId, false);
+    // The game is over: going back to the fire means you're done here.
+    if (this.isFinished()) this.playerLeft(userId);
+  }
+
+  /** Has this game (and, for Cochon Tapé, the chase) finished? */
+  private isFinished(): boolean {
+    return this.game.phase === 'game-over' && (!this.info.chase || this.chase?.outcome != null);
+  }
+
+  /** A cousin is done with this table. When every cousin is, the table closes. */
+  private playerLeft(userId: number): void {
+    this.leftForGood.add(userId);
+    notifyLeftTable(this.roomId, userId);
+    const humans = this.info.seats.filter((s) => !s.isBot);
+    if (humans.every((s) => this.leftForGood.has(s.userId))) this.close();
   }
 
   override onDispose(): void {
+    openTables.delete(this.roomId);
     notifyTableEnded(this.roomId);
   }
 
@@ -350,6 +376,12 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
 
   private onTick(): void {
     const now = Date.now();
+    if (!this.isFinished()) this.finishedSince = null;
+    else if (this.finishedSince === null) this.finishedSince = now;
+    else if (now - this.finishedSince >= FINISHED_CLOSE_MS) {
+      this.close();
+      return;
+    }
     if (this.clients.length > 0) this.emptySince = null;
     else if (this.emptySince === null) this.emptySince = now;
     else if (now - this.emptySince >= cochonTiming.abandonMs) {

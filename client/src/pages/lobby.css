@@ -560,3 +560,12 @@
   text-align: center;
   color: var(--cream-muted);
 }
+
+.table-return {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.table-return .setup-hint {
+  margin: 0;
+}

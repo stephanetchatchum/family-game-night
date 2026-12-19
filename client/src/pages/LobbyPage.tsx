@@ -255,9 +255,25 @@ export function LobbyPage({ user, onSignOut }: Props) {
           {tab === 'play' && (
             <div className="tab-panel" role="tabpanel">
               {myTableId && !showTable && (
-                <button className="btn btn-primary btn-big" onClick={() => setHiddenTableId(null)}>
-                  {me?.tableGame === 'cochon' ? '🐷' : '🃏'} Back to your table
-                </button>
+                <div className="table-return">
+                  <p className="setup-hint">You still have a seat at a game.</p>
+                  <button
+                    className="btn btn-primary btn-big"
+                    onClick={() => setHiddenTableId(null)}
+                  >
+                    {me?.tableGame === 'cochon' ? '🐷' : '🃏'} Back to your table
+                  </button>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      window.confirm(
+                        'Leave this table for good? The game carries on without you, and you can start or join another one.',
+                      ) && lobby.leaveTable()
+                    }
+                  >
+                    🚪 Leave table
+                  </button>
+                </div>
               )}
               <button
                 className={`btn btn-big ${me?.ready ? 'btn-secondary' : 'btn-primary'}`}

@@ -74,7 +74,7 @@ export function BotPanel({
         <label>
           Bots
           <select value={bots} onChange={(e) => setBots(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+            {[2, 3, 4, 5, 6, 7].map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>

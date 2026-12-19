@@ -39,7 +39,8 @@ import {
 import { userForToken } from '../accounts/sessions.js';
 import { toPublic } from '../accounts/users.js';
 import { recordAwards } from '../leaderboard/leaderboard.js';
-import { lobbyServices, notifyTableEnded } from './LobbyRoom.js';
+import { lobbyServices, notifyLeftTable, notifyTableEnded } from './LobbyRoom.js';
+import { openTables } from './tables.js';
 import { TABLE_SERVER_KEY } from './tableKey.js';
 
 export interface CreateTableOptions {
@@ -68,6 +69,8 @@ export const tableTiming = {
 };
 /** Seconds a dropped player's seat waits for a quick reconnect. */
 const RECONNECT_SECONDS = 120;
+/** A finished table closes after this long, so nobody stays stuck at it. */
+const FINISHED_CLOSE_MS = 90_000;
 
 const suitBody = z.object({ suit: z.enum(SUITS) });
 const playBody = z.object({ cardId: z.string().max(4), suit: z.enum(SUITS).optional() });
@@ -89,12 +92,17 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
   /** Set while the table is closing, so nobody's seat is held for reconnection. */
   private closing = false;
   private lastReactionAt = new Map<number, number>();
+  /** Cousins who chose to leave this table (they won't be back). */
+  private leftForGood = new Set<number>();
+  /** When the game finished (finished tables close after a while). */
+  private finishedSince: number | null = null;
   private lastBotMoveAt = 0;
 
   override onCreate(options: CreateTableOptions): void {
     if (options?.serverKey !== TABLE_SERVER_KEY) {
       throw new ServerError(403, 'Tables are started by the host in the lobby.');
     }
+    openTables.set(this.roomId, { playerLeft: (userId) => this.playerLeft(userId) });
     void this.setPrivate(true); // never listed or matched: you join by invitation only
     // Stay open when everyone steps out for a moment (e.g. back to the lobby);
     // onTick closes the table after a while with nobody at it.
@@ -185,6 +193,7 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
     const old = this.sessionOf.get(user.id);
     if (old && old !== client.sessionId) this.clients.get(old)?.leave(); // newest tab wins
     this.sessionOf.set(user.id, client.sessionId);
+    this.leftForGood.delete(user.id);
     this.markConnected(user.id, true);
     client.send(TABLE_RECEIVE.info, this.info);
     client.send(TABLE_RECEIVE.view, viewFor(this.game, user.id));
@@ -204,13 +213,29 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
   }
 
   override onLeave(client: TableClient): void {
-    // Leaving keeps your seat: you can come back from the lobby ("Back to your table").
     if (!this.ownsSeat(client)) return;
-    this.sessionOf.delete(client.auth!.id);
-    this.markConnected(client.auth!.id, false);
+    const userId = client.auth!.id;
+    this.sessionOf.delete(userId);
+    this.markConnected(userId, false);
+    // The game is over: going back to the fire means you're done here.
+    if (this.isFinished()) this.playerLeft(userId);
+  }
+
+  /** Has this game (and, for Cochon Tapé, the chase) finished? */
+  private isFinished(): boolean {
+    return this.game.phase === 'match-over';
+  }
+
+  /** A cousin is done with this table. When every cousin is, the table closes. */
+  private playerLeft(userId: number): void {
+    this.leftForGood.add(userId);
+    notifyLeftTable(this.roomId, userId);
+    const humans = this.info.seats.filter((s) => !s.isBot);
+    if (humans.every((s) => this.leftForGood.has(s.userId))) this.close();
   }
 
   override onDispose(): void {
+    openTables.delete(this.roomId);
     notifyTableEnded(this.roomId);
   }
 
@@ -276,6 +301,12 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
 
   private onTick(): void {
     const now = Date.now();
+    if (!this.isFinished()) this.finishedSince = null;
+    else if (this.finishedSince === null) this.finishedSince = now;
+    else if (now - this.finishedSince >= FINISHED_CLOSE_MS) {
+      this.close();
+      return;
+    }
     if (this.clients.length > 0) this.emptySince = null;
     else if (this.emptySince === null) this.emptySince = now;
     else if (now - this.emptySince >= tableTiming.abandonMs) {
