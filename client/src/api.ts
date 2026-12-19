@@ -56,23 +56,38 @@ export const getToken = () => readStorage(TOKEN_KEY);
 export const getFamilyCode = () => readStorage(FAMILY_CODE_KEY);
 export const rememberFamilyCode = (code: string) => writeStorage(FAMILY_CODE_KEY, code);
 
+/**
+ * The free server sleeps when nobody has played for a while. While it wakes up
+ * (30–60 seconds), its host answers without the headers browsers need, which looks
+ * exactly like "no internet". So keep trying for a while before giving up.
+ */
+const WAKE_UP_MS = 90_000;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken();
-  let res: Response;
-  try {
-    res = await fetch(`${SERVER_URL}/api${path}`, {
-      method,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiRequestError(
-      'network',
-      "Can't reach the game room. Check your internet and try again.",
-    );
+  const giveUpAt = Date.now() + WAKE_UP_MS;
+  let res: Response | null = null;
+  for (let attempt = 0; !res; attempt++) {
+    try {
+      res = await fetch(`${SERVER_URL}/api${path}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      // 502/503/504 = the host is still starting the server: wait and try again.
+      if ([502, 503, 504].includes(res.status) && Date.now() < giveUpAt) res = null;
+    } catch {
+      if (Date.now() >= giveUpAt) {
+        throw new ApiRequestError(
+          'network',
+          "Can't reach the game room. Check your internet and try again.",
+        );
+      }
+    }
+    if (!res) await new Promise((r) => setTimeout(r, Math.min(2000 + attempt * 1000, 6000)));
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
