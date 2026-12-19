@@ -119,6 +119,16 @@ is lost.
 5. Open the website and play a practice chase. Then delete the old `fgn-game-server` in
    Render (**Settings → Delete Web Service**), so it stops using free hours.
 
+## How players reach the game server
+
+Players only ever talk to the **website's address**. The website's Cloudflare Worker
+(`worker/index.js`) passes the game traffic (sign-in, lobby, tables, the chase) on to the
+Render server set as `GAME_SERVER` in `wrangler.jsonc`. Some mobile networks can't reach
+`onrender.com` directly, but they can always reach the website, and Cloudflare's own
+network then carries the traffic quickly to Frankfurt. If you ever move the game server,
+change `GAME_SERVER` there (the `VITE_SERVER_URL` in the Cloudflare build command is no
+longer used).
+
 ## Updating the site later
 
 Commit and push to GitHub (`git push`). Render and Cloudflare rebuild automatically within

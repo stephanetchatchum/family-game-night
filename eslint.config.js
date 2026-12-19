@@ -6,7 +6,15 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/coverage/**', '**/node_modules/**', 'server/.data/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/coverage/**',
+      '**/node_modules/**',
+      'server/.data/**',
+      '.wrangler/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -21,6 +29,11 @@ export default tseslint.config(
   {
     files: ['server/**/*.ts', 'shared/**/*.ts', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The website's Cloudflare Worker: browser-like globals (fetch, URL, Headers…).
+    files: ['worker/**/*.js'],
+    languageOptions: { globals: globals.serviceworker },
   },
   {
     files: ['client/**/*.{ts,tsx}'],

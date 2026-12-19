@@ -20,8 +20,10 @@ services:
         value: production
       - key: NODE_VERSION
         value: '24'
+      # 2 proxies: the website's Cloudflare Worker (which passes the game traffic on), then
+      # Render's own. Needed so sign-in limits count each player, not Cloudflare.
       - key: TRUST_PROXY
-        value: '1'
+        value: '2'
       - key: ADMIN_NICKNAMES
         value: Stephane,Precious,Andin
       # Secrets: Render asks for these when you create the Blueprint.
