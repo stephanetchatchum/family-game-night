@@ -341,6 +341,8 @@ export interface ChaseSnapshot {
   /** [playerId, boostReadyAt, flapReadyAt] so buttons can show their recharge. */
   ready: [number, number, number][];
   chasersMove: boolean;
+  /** When the chasers are let go (end of the head start). */
+  releaseAt: number;
   autoFlap: boolean;
   endsAt: number;
   bonks: number;
@@ -365,6 +367,7 @@ export function chaseSnapshot(state: ChaseState, now: number): ChaseSnapshot {
     slowed: ids.filter((id) => now < (state.slowUntil[id] ?? 0)),
     ready: ids.map((id) => [id, state.boostReadyAt[id] ?? 0, state.flapReadyAt[id] ?? 0]),
     chasersMove: chasersMayMove(state, now),
+    releaseAt: state.startedAt + state.settings.headStartMs,
     autoFlap: state.settings.autoFlap,
     endsAt: state.startedAt + state.settings.timeLimitMs,
     bonks: state.bonks,

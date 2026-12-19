@@ -50,6 +50,8 @@ interface Hud {
   /** Distance from me to the runner (for chasers: "close enough to flap"). */
   toRunner: number;
   toTree: number;
+  /** Seconds until the chasers are let go (0 = they're running). */
+  releaseIn: number;
 }
 
 export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceControls }: Props) {
@@ -67,6 +69,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
     nearest: 99,
     toRunner: 99,
     toTree: 99,
+    releaseIn: 0,
   });
 
   // A small loop that keeps the buttons and warnings up to date (5 times a second).
@@ -94,6 +97,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
         nearest,
         toRunner: dist(me, runner),
         toTree: dist(runner, CHASE_MAP.goal),
+        releaseIn: Math.max(0, Math.ceil((s.snap.releaseAt - serverNow) / 1000)),
       });
     }, 200);
     return () => clearInterval(timer);
@@ -255,6 +259,13 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
         ) : (
           <FlatMap table={table} info={info} runnerId={runnerId} myId={user.id} />
         )}
+        {!outcome && hud.releaseIn > 0 && (
+          <div key={hud.releaseIn} className="release-count" role="status">
+            <small>{iAmRunner ? 'RUN! Chasers start in' : 'Head start… you go in'}</small>
+            <b>{hud.releaseIn}</b>
+          </div>
+        )}
+        {!outcome && hud.releaseIn === 0 && hud.chasersMove && <GoFlash />}
         {popup && (
           <span key={lastEvent!.key} className={`chase-pop tone-${popup.tone}`}>
             {popup.text}
@@ -317,6 +328,16 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
       )}
     </div>
   );
+}
+
+/** "GO!" for a second when the chasers are let go. */
+function GoFlash() {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+  return shown ? <div className="release-go">GO!</div> : null;
 }
 
 /** A round action button that shows its recharge as a filling ring. */
