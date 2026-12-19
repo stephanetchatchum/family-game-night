@@ -117,10 +117,78 @@ const closestOnSegment = (p: Vec, a: Vec, b: Vec): Vec => {
 };
 
 /** Every walkable shape as "a centre line (or point) with a radius". */
-const SHAPES: { a: Vec; b: Vec; r: number }[] = [
-  ...CHASE_MAP.alleys.map((al) => ({ a: N[al.a], b: N[al.b], r: al.r })),
-  ...CHASE_MAP.squares.map((s) => ({ a: s, b: s, r: s.r })),
-];
+/**
+ * The walkable ground as pieces: straight alley parts, curved bends and round
+ * junctions. Where an alley turns a corner, both sides are cut short and joined by a
+ * smooth curve, so you can run round it instead of snagging on a sharp inside corner.
+ * Screens draw these same pieces.
+ */
+function buildPieces(): { a: Vec; b: Vec; r: number }[] {
+  const touching = new Map<SpotId, { other: SpotId; r: number }[]>();
+  for (const al of CHASE_MAP.alleys) {
+    if (!touching.has(al.a)) touching.set(al.a, []);
+    if (!touching.has(al.b)) touching.set(al.b, []);
+    touching.get(al.a)!.push({ other: al.b, r: al.r });
+    touching.get(al.b)!.push({ other: al.a, r: al.r });
+  }
+  const isSquare = (id: SpotId) => CHASE_MAP.squares.some((sq) => sq.id === id);
+  const towards = (from: Vec, to: Vec, d: number): Vec => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return { x: from.x + ((to.x - from.x) / len) * d, y: from.y + ((to.y - from.y) / len) * d };
+  };
+  /** A bend: a spot with exactly two normal-width alleys (the narrow squeeze stays tight). */
+  const isBend = (spot: SpotId) => {
+    const list = touching.get(spot)!;
+    return list.length === 2 && !isSquare(spot) && Math.min(...list.map((l) => l.r)) >= 4;
+  };
+  /** How much to cut off an alley at a bend, to make room for the curve. */
+  const cut = (spot: SpotId, other: SpotId) => {
+    if (!isBend(spot)) return 0;
+    const len = Math.hypot(N[other].x - N[spot].x, N[other].y - N[spot].y);
+    return Math.min(9, len * 0.4);
+  };
+  const pieces: { a: Vec; b: Vec; r: number }[] = [];
+  for (const al of CHASE_MAP.alleys) {
+    pieces.push({
+      a: towards(N[al.a], N[al.b], cut(al.a, al.b)),
+      b: towards(N[al.b], N[al.a], cut(al.b, al.a)),
+      r: al.r,
+    });
+  }
+  for (const [spot, list] of touching) {
+    const p = N[spot];
+    if (isBend(spot)) {
+      // A bend: a smooth curve (quadratic Bézier with the corner as its control point).
+      const [one, two] = list as [{ other: SpotId; r: number }, { other: SpotId; r: number }];
+      const p0 = towards(p, N[one.other], cut(spot, one.other));
+      const p2 = towards(p, N[two.other], cut(spot, two.other));
+      const r = Math.min(one.r, two.r) + 0.4;
+      const STEPS = 8;
+      let prev = p0;
+      for (let i = 1; i <= STEPS; i++) {
+        const t = i / STEPS;
+        const q = {
+          x: (1 - t) ** 2 * p0.x + 2 * (1 - t) * t * p.x + t * t * p2.x,
+          y: (1 - t) ** 2 * p0.y + 2 * (1 - t) * t * p.y + t * t * p2.y,
+        };
+        pieces.push({ a: prev, b: q, r });
+        prev = q;
+      }
+    } else if (list.length >= 2) {
+      // A junction: rounded, a little wider than the alleys meeting there.
+      pieces.push({ a: p, b: p, r: Math.max(...list.map((l) => l.r)) + 1.5 });
+    } else {
+      // A dead end (or the start): a round end.
+      pieces.push({ a: p, b: p, r: list[0]!.r });
+    }
+  }
+  for (const sq of CHASE_MAP.squares) pieces.push({ a: sq, b: sq, r: sq.r });
+  return pieces;
+}
+
+/** Every walkable piece: a centre line (or point) with a radius. Screens draw these. */
+export const WALK_PIECES: readonly { a: Vec; b: Vec; r: number }[] = buildPieces();
+const SHAPES = WALK_PIECES;
 
 /**
  * How far inside the walkable ground a point is (negative = outside, in a house or the

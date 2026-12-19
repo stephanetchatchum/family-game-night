@@ -8,7 +8,14 @@
  * "Up" always means "toward the big tree".
  */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CHASE, CHASE_MAP, nextWaypoint, type CochonTableInfo, type PublicUser } from '@fgn/shared';
+import {
+  CHASE,
+  CHASE_MAP,
+  WALK_PIECES,
+  nextWaypoint,
+  type CochonTableInfo,
+  type PublicUser,
+} from '@fgn/shared';
 import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
@@ -129,25 +136,51 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
   const pushRef = useRef((jx: number, jy: number) => {
     stick.current = { x: jx, y: jy };
   });
+  const steerRef = useRef(use3D);
+  useEffect(() => {
+    steerRef.current = use3D;
+  }, [use3D]);
   useEffect(() => {
     let last = { x: 0, y: 0, at: 0 };
+    let heading: number | null = null;
+    let lastTick = performance.now();
     const timer = setInterval(() => {
-      const yaw = yawRef.current ?? -Math.PI / 2;
-      const { x: jx, y: jy } = stick.current;
-      const fx = Math.cos(yaw);
-      const fy = Math.sin(yaw);
-      const x = Math.round((fx * -jy - fy * jx) * 100) / 100;
-      const y = Math.round((fy * -jy + fx * jx) * 100) / 100;
-      setInputRef.current(x, y); // my character moves at once (no waiting for the server)
       const now = performance.now();
-      const changed = Math.abs(x - last.x) > 0.04 || Math.abs(y - last.y) > 0.04;
+      const dt = Math.min(0.1, (now - lastTick) / 1000);
+      lastTick = now;
+      const { x: jx, y: jy } = stick.current;
+      const mag = Math.min(1, Math.hypot(jx, jy));
+      let x = 0;
+      let y = 0;
+      if (!steerRef.current) {
+        // Flat map, north up: the stick points where you go.
+        x = jx;
+        y = jy;
+      } else if (mag > 0.15) {
+        // 3D: steer like a racing game. Up = run where you face; left/right = curve
+        // that way (harder = tighter); pulling back = turn round.
+        if (heading === null) {
+          const frames = table.chaseFrames.current;
+          const mine = frames.at(-1)?.snap.pos.find((p) => p[0] === user.id);
+          heading = mine ? mine[3] : -Math.PI / 2;
+        }
+        const rel = Math.atan2(jx, -jy); // 0 = up, + = right
+        heading += Math.max(-1.3, Math.min(1.3, rel)) * 3.2 * dt;
+        const speed = Math.abs(rel) > 2.3 ? mag * 0.35 : mag; // slow down to turn round
+        x = Math.cos(heading) * speed;
+        y = Math.sin(heading) * speed;
+      }
+      x = Math.round(x * 100) / 100;
+      y = Math.round(y * 100) / 100;
+      setInputRef.current(x, y); // my character moves at once (no waiting for the server)
+      const changed = Math.abs(x - last.x) > 0.03 || Math.abs(y - last.y) > 0.03;
       if (changed || (now - last.at > 1000 && (x || y))) {
         last = { x, y, at: now };
         sendMove.current(x, y);
       }
-    }, 50);
+    }, 33);
     return () => clearInterval(timer);
-  }, []);
+  }, [table.chaseFrames, user.id]);
 
   useEffect(() => {
     const keys = new Set<string>();
@@ -441,7 +474,6 @@ function FlatMap({
     return () => cancelAnimationFrame(frame);
   }, [table.chaseFrames, table.chaseInput, myId, W, H]);
 
-  const spot = CHASE_MAP.spots;
   return (
     <div className="chase-field" style={{ aspectRatio: `${W} / ${H}` }}>
       <svg viewBox={`0 0 ${W} ${H}`} className="chase-map" aria-hidden="true">
@@ -452,20 +484,17 @@ function FlatMap({
           height={H}
           fill="#3f86b5"
         />
-        {CHASE_MAP.alleys.map((al, i) => (
+        {WALK_PIECES.map((pc, i) => (
           <line
             key={i}
-            x1={spot[al.a].x}
-            y1={spot[al.a].y}
-            x2={spot[al.b].x}
-            y2={spot[al.b].y}
+            x1={pc.a.x}
+            y1={pc.a.y}
+            x2={pc.b.x + 0.001}
+            y2={pc.b.y}
             stroke="#c99a62"
-            strokeWidth={al.r * 2}
+            strokeWidth={pc.r * 2}
             strokeLinecap="round"
           />
-        ))}
-        {CHASE_MAP.squares.map((sq, i) => (
-          <circle key={i} cx={sq.x} cy={sq.y} r={sq.r} fill="#c99a62" />
         ))}
         {CHASE_MAP.obstacles.map((o, i) => (
           <circle

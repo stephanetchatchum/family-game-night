@@ -7,7 +7,7 @@
  * real models can replace the parts later.
  */
 import * as THREE from 'three';
-import { CHASE_MAP, seededRandom, walkableDepth } from '@fgn/shared';
+import { CHASE_MAP, WALK_PIECES, seededRandom, walkableDepth } from '@fgn/shared';
 import { placeModel, widthAt, type ModelName, type Models, type Placement } from './models';
 
 const mat = (color: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}) =>
@@ -108,11 +108,7 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
     const b = CHASE_MAP.spots[al.b];
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const isBridge = (a.x < x0 && b.x > x1) || (b.x < x0 && a.x > x1);
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(len + al.r, al.r * 2), dirt);
-    strip.rotation.x = -Math.PI / 2;
-    strip.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x);
-    strip.position.set((a.x + b.x) / 2, 0.03, (a.y + b.y) / 2);
-    scene.add(strip);
+    void len;
     if (isBridge) {
       // A wooden bridge over the water, with rails.
       const bridge = new THREE.Mesh(
@@ -133,12 +129,35 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
       }
     }
   }
-  for (const sq of CHASE_MAP.squares) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(sq.r, 20), dirt);
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(sq.x, 0.035, sq.y);
-    scene.add(disc);
+  // The dirt: every walkable piece (straight parts, curved bends, round junctions),
+  // each a strip with round ends, so curves and corners look smooth.
+  const discGeo = new THREE.CircleGeometry(1, 20);
+  const discs = new THREE.InstancedMesh(discGeo, dirt, WALK_PIECES.length * 2);
+  let n = 0;
+  const disc = (x: number, z: number, rad: number) => {
+    discs.setMatrixAt(
+      n++,
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(x, 0.03 + (n % 7) * 0.0005, z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2),
+        new THREE.Vector3(rad, rad, 1),
+      ),
+    );
+  };
+  for (const pc of WALK_PIECES) {
+    const len = Math.hypot(pc.b.x - pc.a.x, pc.b.y - pc.a.y);
+    disc(pc.a.x, pc.a.y, pc.r);
+    if (len > 0.01) {
+      disc(pc.b.x, pc.b.y, pc.r);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(len, pc.r * 2), dirt);
+      strip.rotation.x = -Math.PI / 2;
+      strip.rotation.z = -Math.atan2(pc.b.y - pc.a.y, pc.b.x - pc.a.x);
+      strip.position.set((pc.a.x + pc.b.x) / 2, 0.03, (pc.a.y + pc.b.y) / 2);
+      scene.add(strip);
+    }
   }
+  discs.count = n;
+  scene.add(discs);
 
   // Houses, garden walls, bushes and trees fill everything that isn't an alley.
   const unit = new THREE.CylinderGeometry(1, 1, 1, 9);

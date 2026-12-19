@@ -30,7 +30,7 @@ function run(s: ChaseState, from: number, until: number) {
 }
 
 /** A quiet spot: the long alley going east (y = 62), away from the pot, well and animals. */
-const QUIET = { x: 16, y: 62 };
+const QUIET = { x: 33, y: 62 };
 
 describe('the chase', () => {
   it('chasers wait during the head start; the runner moves', () => {
