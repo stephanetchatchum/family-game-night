@@ -105,9 +105,12 @@ export function placeModel(scene: THREE.Scene, model: THREE.Object3D, placements
       )
       .multiply(toOrigin);
   });
+  // One mesh per model part for the whole village: these models are small, so fewer
+  // draw calls beat skipping the ones out of view.
   for (const part of parts) {
-    const mesh = new THREE.InstancedMesh(part.geometry, part.material, placements.length);
+    const mesh = new THREE.InstancedMesh(part.geometry, part.material, matrices.length);
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m.clone().multiply(part.matrixWorld)));
+    mesh.computeBoundingSphere();
     scene.add(mesh);
   }
 }

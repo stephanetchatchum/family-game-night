@@ -12,8 +12,18 @@
 import { CHASE, CHASE_MAP, animalAt, stepBody, type ChaseSnapshot, type Vec } from '@fgn/shared';
 import type { ChaseFrame } from './useCochonTable';
 
-/** Draw others this far behind the server's latest news. */
-const RENDER_DELAY_MS = 110;
+/**
+ * How far behind the server's latest news to draw the others: enough to cover the
+ * unevenness of this connection (measured), so there's always a next position to glide
+ * to. A steady connection gets about 0.1 s; a bumpy one up to 0.35 s.
+ */
+function renderDelay(frames: ChaseFrame[]): number {
+  const offset = serverOffset(frames);
+  let worst = 0;
+  // How much later than the quickest one each snapshot arrived.
+  for (const f of frames) worst = Math.max(worst, offset - (f.snap.t - f.at));
+  return Math.min(350, Math.max(100, worst + 70));
+}
 /** Never guess further ahead than this when news is late. */
 const MAX_EXTRAPOLATE_MS = 150;
 
@@ -78,6 +88,10 @@ function posesAt(frames: ChaseFrame[], t: number): Map<number, Pose> {
 export class ChaseSmoother {
   private me: (Vec & { heading: number }) | null = null;
   private lastNow = 0;
+  /** Where I was drawn recently (local time), to compare with the server's late news. */
+  private history: { t: number; x: number; y: number }[] = [];
+  private lastServerT = 0;
+  private correction = { x: 0, y: 0 };
 
   constructor(
     private readonly myId: number,
@@ -89,11 +103,14 @@ export class ChaseSmoother {
     const latest = frames.at(-1);
     if (!latest) return null;
     const offset = serverOffset(frames);
-    const renderT = now + offset - RENDER_DELAY_MS;
+    const renderT = now + offset - renderDelay(frames);
     const poses = posesAt(frames, renderT);
     const snap = latest.snap;
 
-    // Your own character: move now, then ease toward what the server says.
+    // Your own character: move now, using the same rules as the server. The server's
+    // word about me is always a round trip old, so compare it with where I was
+    // (my recent path), not where I am: if it matches somewhere on that path, all is
+    // well. If not (a flap, a stumble, a wall), ease the difference in once.
     const server = snap.pos.find((p) => p[0] === this.myId);
     const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
     this.lastNow = now;
@@ -110,19 +127,51 @@ export class ChaseSmoother {
       if (!this.me) this.me = { x: server[1], y: server[2], heading: server[3] };
       const moved = stepBody(this.me, dir, speed, dt);
       const moving = Math.hypot(dir.x, dir.y) > 0.1;
-      // Where the server will have me "now": its last word plus what I've done since.
-      const ahead = Math.min(0.3, Math.max(0, (now + offset - snap.t) / 1000));
-      const target = stepBody({ x: server[1], y: server[2] }, dir, speed, ahead);
-      const err = Math.hypot(target.x - moved.x, target.y - moved.y);
-      const pull = err > 5 ? 1 : Math.min(1, dt * 5);
+      this.history.push({ t: now, x: moved.x, y: moved.y });
+      while (this.history.length && now - this.history[0]!.t > 1500) this.history.shift();
+
+      if (snap.t !== this.lastServerT) {
+        this.lastServerT = snap.t;
+        let best = Infinity;
+        let bx = 0;
+        let by = 0;
+        for (const h of this.history) {
+          const d = Math.hypot(h.x - server[1], h.y - server[2]);
+          if (d < best) {
+            best = d;
+            bx = server[1] - h.x;
+            by = server[2] - h.y;
+          }
+        }
+        if (best > 6) {
+          // Far off (e.g. after a long freeze): jump to the server's word.
+          this.correction = { x: 0, y: 0 };
+          moved.x = server[1];
+          moved.y = server[2];
+          this.history = [];
+        } else if (best > 0.6) {
+          this.correction = { x: bx, y: by };
+        }
+      }
+      // Apply any correction gently (about a quarter of a second).
+      const k = Math.min(1, dt * 4);
+      const cx = this.correction.x * k;
+      const cy = this.correction.y * k;
+      this.correction = { x: this.correction.x - cx, y: this.correction.y - cy };
+      const fixed = stepBody({ x: moved.x + cx, y: moved.y + cy }, { x: 0, y: 0 }, 0, 0);
+      for (const h of this.history) {
+        h.x += cx;
+        h.y += cy;
+      }
       this.me = {
-        x: moved.x + (target.x - moved.x) * pull,
-        y: moved.y + (target.y - moved.y) * pull,
+        x: fixed.x,
+        y: fixed.y,
         heading: moving ? Math.atan2(dir.y, dir.x) : this.me.heading,
       };
       poses.set(this.myId, { ...this.me, speed: moving ? speed * Math.hypot(dir.x, dir.y) : 0 });
     } else {
       this.me = null;
+      this.history = [];
     }
 
     const serverNow = renderT - snap.startedAt;
@@ -135,7 +184,7 @@ export class ChaseSmoother {
 export function sampleChase(frames: ChaseFrame[], now = performance.now()): ChaseSample | null {
   const latest = frames.at(-1);
   if (!latest) return null;
-  const renderT = now + serverOffset(frames) - RENDER_DELAY_MS;
+  const renderT = now + serverOffset(frames) - renderDelay(frames);
   const animals = CHASE_MAP.animals.map((a, i) => ({
     kind: a.kind,
     ...animalAt(i, renderT - latest.snap.startedAt),

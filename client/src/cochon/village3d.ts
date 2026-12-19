@@ -7,6 +7,7 @@
  * real models can replace the parts later.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHASE_MAP, WALK_PIECES, seededRandom, walkableDepth } from '@fgn/shared';
 import { placeModel, widthAt, type ModelName, type Models, type Placement } from './models';
 
@@ -38,15 +39,30 @@ class Batch {
     this.items.push({ m, c: new THREE.Color(color) });
   }
   build(scene: THREE.Scene) {
-    if (!this.items.length) return;
-    const mesh = new THREE.InstancedMesh(this.geo, this.material, this.items.length);
-    this.items.forEach((it, i) => {
-      mesh.setMatrixAt(i, it.m);
-      mesh.setColorAt(i, it.c);
-    });
-    scene.add(mesh);
+    // One mesh per area of the village, so areas out of view aren't drawn at all.
+    const areas = new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>();
+    const pos = new THREE.Vector3();
+    for (const it of this.items) {
+      pos.setFromMatrixPosition(it.m);
+      const key = areaKey(pos.x, pos.z);
+      if (!areas.has(key)) areas.set(key, []);
+      areas.get(key)!.push(it);
+    }
+    for (const list of areas.values()) {
+      const mesh = new THREE.InstancedMesh(this.geo, this.material, list.length);
+      list.forEach((it, i) => {
+        mesh.setMatrixAt(i, it.m);
+        mesh.setColorAt(i, it.c);
+      });
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+    }
   }
 }
+
+/** The village is split into areas this big, for skipping what's out of view. */
+const AREA = 55;
+export const areaKey = (x: number, z: number) => `${Math.floor(x / AREA)},${Math.floor(z / AREA)}`;
 
 const pick = <T>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length)]!;
 
@@ -144,20 +160,23 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
       ),
     );
   };
+  const strips: THREE.BufferGeometry[] = [];
   for (const pc of WALK_PIECES) {
     const len = Math.hypot(pc.b.x - pc.a.x, pc.b.y - pc.a.y);
     disc(pc.a.x, pc.a.y, pc.r);
     if (len > 0.01) {
       disc(pc.b.x, pc.b.y, pc.r);
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(len, pc.r * 2), dirt);
-      strip.rotation.x = -Math.PI / 2;
-      strip.rotation.z = -Math.atan2(pc.b.y - pc.a.y, pc.b.x - pc.a.x);
-      strip.position.set((pc.a.x + pc.b.x) / 2, 0.03, (pc.a.y + pc.b.y) / 2);
-      scene.add(strip);
+      const strip = new THREE.PlaneGeometry(len, pc.r * 2);
+      strip.rotateZ(-Math.atan2(pc.b.y - pc.a.y, pc.b.x - pc.a.x));
+      strip.rotateX(-Math.PI / 2);
+      strip.translate((pc.a.x + pc.b.x) / 2, 0.03, (pc.a.y + pc.b.y) / 2);
+      strips.push(strip);
     }
   }
   discs.count = n;
   scene.add(discs);
+  // All the straight road pieces as one shape: one draw call instead of dozens.
+  scene.add(new THREE.Mesh(mergeGeometries(strips), dirt));
 
   // Houses, garden walls, bushes and trees fill everything that isn't an alley.
   const unit = new THREE.CylinderGeometry(1, 1, 1, 9);
@@ -198,7 +217,7 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
         if (r() < 0.55) {
           const s = 0.8 + r() * 0.7;
           if (models) {
-            put(pick(['plant_bushDetailed', 'plant_bushLarge', 'plant_bush'] as const, r), {
+            put(pick(['plant_bushLarge', 'plant_bush', 'plant_bushLarge'] as const, r), {
               x,
               z,
               h: 1 + r() * 0.8,
@@ -233,29 +252,18 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
       }
       const roll = r();
       if (models && roll < 0.2) {
-        put(
-          pick(
-            [
-              'tree_palmTall',
-              'tree_palmBend',
-              'tree_palmDetailedTall',
-              'tree_palmDetailedShort',
-            ] as const,
-            r,
-          ),
-          {
-            x,
-            z,
-            h: 6 + r() * 4,
-            rot: r() * 6,
-          },
-        );
+        put(pick(['tree_palmTall', 'tree_palmBend', 'tree_palmTall'] as const, r), {
+          x,
+          z,
+          h: 6 + r() * 4,
+          rot: r() * 6,
+        });
       } else if (models && roll < 0.27) {
         // A big shady mango tree.
         put('tree_fat', { x, z, h: 6 + r() * 2, rot: r() * 6, wide: 1.3 });
-      } else if (models && roll < 0.33) {
+      } else if (models && roll < 0.3) {
         // A little garden: corn, a log pile, a stump.
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k < 2; k++) {
           put('crops_cornStageD', {
             x: x - 1.5 + (k % 3) * 1.5,
             z: z - 0.8 + Math.floor(k / 3) * 1.6,
@@ -354,11 +362,11 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
         const z = gz + (r() - 0.5) * 1.5;
         if (x > x0 - 1 && x < x1 + 1) continue;
         const depth = walkableDepth({ x, y: z });
-        if (depth > -0.3 || depth < -1.6 || r() > 0.4) continue;
+        if (depth > -0.3 || depth < -1.6 || r() > 0.25) continue;
         const roll = r();
         const name: ModelName =
           roll < 0.45
-            ? pick(['grass_large', 'grass_leafs'] as const, r)
+            ? 'grass_leafs'
             : roll < 0.8
               ? pick(['flower_yellowA', 'flower_redA', 'flower_purpleA'] as const, r)
               : pick(['rock_smallA', 'rock_smallC'] as const, r);
@@ -536,16 +544,27 @@ export function buildVillage(scene: THREE.Scene, models: Models | null) {
   beam.position.set(CHASE_MAP.goal.x, 30, CHASE_MAP.goal.y);
   scene.add(beam);
 
-  // Hills all round, so the edge of the world isn't bare.
+  // Hills all round, so the edge of the world isn't bare (one batch, one draw call).
+  const hills = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), mat('#ffffff'), 26);
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2;
-    const hill = new THREE.Mesh(
-      new THREE.ConeGeometry(14 + r() * 10, 10 + r() * 8, 6),
-      mat(pick(['#7a5a7a', '#86627e', '#6e5070'], r)),
+    const rad = 14 + r() * 10;
+    const h = 10 + r() * 8;
+    hills.setMatrixAt(
+      i,
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(
+          W / 2 + Math.cos(a) * (W * 0.75),
+          h / 2 - 1,
+          H / 2 + Math.sin(a) * (H * 0.85),
+        ),
+        new THREE.Quaternion(),
+        new THREE.Vector3(rad, h, rad),
+      ),
     );
-    hill.position.set(W / 2 + Math.cos(a) * (W * 0.75), 4, H / 2 + Math.sin(a) * (H * 0.85));
-    scene.add(hill);
+    hills.setColorAt(i, new THREE.Color(pick(['#7a5a7a', '#86627e', '#6e5070'], r)));
   }
+  scene.add(hills);
 
   return { ring };
 }

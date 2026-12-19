@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: 'shared', root: './shared', environment: 'node' } },
+      // Client logic that doesn't need a browser (e.g. chase smoothing).
+      { test: { name: 'client', root: './client', environment: 'node' } },
       {
         test: {
           name: 'server',

@@ -187,12 +187,18 @@ export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 2 });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    // Phones (touch screens) draw at normal resolution without smoothing edges: far less
+    // work for small graphics chips, and on a small screen you can hardly tell.
+    const phone = window.matchMedia('(pointer: coarse)').matches;
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !phone,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1 : 1.25));
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 220);
+    const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 100);
     const smoother = new ChaseSmoother(myId, input);
     // The village appears once its models have loaded (plain shapes if they can't).
     let ring: THREE.Mesh | null = null;
@@ -352,7 +358,19 @@ export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }
         }
       }
 
+      const renderStart = performance.now();
       renderer.render(scene, camera);
+      if (import.meta.env.DEV) {
+        // Local development only: numbers for tuning speed (window.__chaseStats).
+        (window as unknown as { __chaseStats?: unknown }).__chaseStats = {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          renderMs: performance.now() - renderStart,
+          frameMs: performance.now() - now,
+          objects: scene.children.length,
+        };
+        (window as unknown as { __chaseScene?: unknown }).__chaseScene = scene;
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
