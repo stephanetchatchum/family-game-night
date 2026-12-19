@@ -425,7 +425,10 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     const now = Date.now();
     for (const seat of this.info.seats) {
       if (!seat.isBot) continue;
-      setInput(chase, seat.userId, chaseBotDirection(chase, seat.userId, this.random));
+      // Route planning is the costly part: bots re-plan 5 times a second.
+      if (this.chaseFrame % 3 === 0) {
+        setInput(chase, seat.userId, chaseBotDirection(chase, seat.userId, this.random));
+      }
       const buttons = chaseBotButtons(chase, seat.userId, this.random);
       const pressed = [
         buttons.boost ? boost(chase, seat.userId, now) : null,

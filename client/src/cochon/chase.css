@@ -354,3 +354,26 @@
     opacity: 1;
   }
 }
+
+/* "This way": the next turn toward the tree (or the runner). */
+.way-arrow {
+  position: absolute;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top)) + 92px);
+  z-index: 5;
+  width: 54px;
+  height: 54px;
+  margin-left: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 2rem;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--sun);
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  transform-origin: 50% 50%;
+  transition: transform 0.2s ease-out;
+  pointer-events: none;
+}

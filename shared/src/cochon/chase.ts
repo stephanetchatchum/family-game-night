@@ -1,7 +1,7 @@
 /**
  * The Cochon Tapé chase: pure logic, no drawing.
  *
- * The Cochon Tapé runs down the village road to the big tree at the end; everyone else
+ * The Cochon Tapé runs through the village alleys to the big tree at the end; everyone else
  * chases them with a floppy banana-leaf "whip". A flap never hurts: it makes the runner
  * wobble and slows them for a moment. Touching the tree = safe. A time limit makes the
  * runner safe automatically.
@@ -11,64 +11,16 @@
  *    Swinging too far away is a comic miss, and the leaf needs a moment to swing again.
  *  - Chickens and goats wander across the road; bump into one and you stumble.
  *
- * Positions are in map units: x runs along the road (0 → CHASE_MAP.length), y across it.
+ * Positions are in map units (see chaseMap.ts: winding alleys, dead ends, the bridge).
  * The server steps this ~15 times a second from each player's joystick, so everyone
  * moves at the same speed whatever their device. Screens (the 3D village, or the flat
  * 2D map in low data mode) only read snapshots and events.
  */
 
-export interface Vec {
-  x: number;
-  y: number;
-}
+import { CHASE_MAP, keepWalkable, type Vec } from './chaseMap.js';
 
-export interface Circle {
-  x: number;
-  y: number;
-  r: number;
-}
-
-export const CHASE_MAP = {
-  length: 130,
-  width: 44,
-  start: { x: 12, y: 22 },
-  /** The chasers wait here during the head start. */
-  chaserStart: { x: 3, y: 22 },
-  /** The big tree at the end of the village: touch it to be safe. */
-  goal: { x: 122, y: 22, r: 3.5 },
-  /** Things nobody can walk through: huts, market stalls, trees, the well. */
-  obstacles: [
-    // huts along both sides of the road
-    { x: 22, y: 6, r: 4.5, kind: 'hut' },
-    { x: 26, y: 38, r: 4.5, kind: 'hut' },
-    { x: 48, y: 5, r: 4.5, kind: 'hut' },
-    { x: 54, y: 39, r: 4.5, kind: 'hut' },
-    { x: 80, y: 6, r: 4.5, kind: 'hut' },
-    { x: 86, y: 38, r: 4.5, kind: 'hut' },
-    { x: 104, y: 7, r: 4.5, kind: 'hut' },
-    { x: 108, y: 37, r: 4.5, kind: 'hut' },
-    // market stalls and the well, in the road: dodge round them
-    { x: 36, y: 17, r: 2.6, kind: 'stall' },
-    { x: 42, y: 29, r: 2.6, kind: 'stall' },
-    { x: 64, y: 22, r: 3, kind: 'well' },
-    { x: 74, y: 13, r: 2.6, kind: 'stall' },
-    { x: 76, y: 31, r: 2.6, kind: 'stall' },
-    { x: 96, y: 21, r: 2.6, kind: 'stall' },
-    // trees
-    { x: 32, y: 2, r: 3, kind: 'tree' },
-    { x: 66, y: 42, r: 3, kind: 'tree' },
-    { x: 92, y: 3, r: 3, kind: 'tree' },
-    { x: 116, y: 41, r: 3, kind: 'tree' },
-  ] as (Circle & { kind: 'hut' | 'stall' | 'well' | 'tree' })[],
-  /** Wandering animals: each walks a lazy loop around its centre. */
-  animals: [
-    { kind: 'chicken', x: 30, y: 24, rx: 4, ry: 7, speed: 0.9, phase: 0 },
-    { kind: 'goat', x: 58, y: 14, rx: 3, ry: 6, speed: 0.5, phase: 1.5 },
-    { kind: 'chicken', x: 70, y: 28, rx: 5, ry: 5, speed: 1.1, phase: 3 },
-    { kind: 'goat', x: 90, y: 28, rx: 4, ry: 7, speed: 0.6, phase: 4.2 },
-    { kind: 'chicken', x: 112, y: 16, rx: 3, ry: 6, speed: 1, phase: 2 },
-  ] as const,
-} as const;
+export { CHASE_MAP };
+export type { Vec };
 
 export const CHASE = {
   runnerSpeed: 15, // units per second
@@ -153,12 +105,16 @@ export function createChase(
   now: number,
 ): ChaseState {
   const pos: Record<number, Vec> = { [runnerId]: { ...CHASE_MAP.start } };
-  const heading: Record<number, number> = { [runnerId]: 0 };
+  const north = -Math.PI / 2; // everyone starts facing up the first alley
+  const heading: Record<number, number> = { [runnerId]: north };
   chaserIds.forEach((id, i) => {
-    // Chasers line up behind the start, a little apart.
-    const spread = (i - (chaserIds.length - 1) / 2) * 3;
-    pos[id] = { x: CHASE_MAP.chaserStart.x, y: CHASE_MAP.chaserStart.y + spread };
-    heading[id] = 0;
+    // Chasers line up behind the start, side by side.
+    const spread = (i - (chaserIds.length - 1) / 2) * 2.6;
+    pos[id] = keepWalkable(
+      { x: CHASE_MAP.chaserStart.x + spread, y: CHASE_MAP.chaserStart.y + Math.floor(i / 3) * 2.5 },
+      CHASE.bodyRadius,
+    );
+    heading[id] = north;
   });
   return {
     settings,
@@ -232,20 +188,9 @@ export function stepBody(p: Vec, dir: Vec, speed: number, dt: number): Vec {
   return collide({ x: p.x + dir.x * speed * dt, y: p.y + dir.y * speed * dt });
 }
 
-/** Keep a point on the map and out of huts, stalls and trees. */
+/** Keep a point on the walkable ground (alleys and squares), out of stalls and carts. */
 function collide(p: Vec): Vec {
-  const r = CHASE.bodyRadius;
-  let x = Math.min(CHASE_MAP.length - r, Math.max(r, p.x));
-  let y = Math.min(CHASE_MAP.width - r, Math.max(r, p.y));
-  for (const o of CHASE_MAP.obstacles) {
-    const d = Math.hypot(x - o.x, y - o.y);
-    const min = o.r + r;
-    if (d < min && d > 0) {
-      x = o.x + ((x - o.x) / d) * min;
-      y = o.y + ((y - o.y) / d) * min;
-    }
-  }
-  return { x, y };
+  return keepWalkable(p, CHASE.bodyRadius);
 }
 
 /** Advance the chase by dtMs. Returns what happened (flaps, stumbles, the end). */

@@ -3,6 +3,7 @@
  * Fair: it only looks at its own hand and public table info.
  */
 import { CHASE, CHASE_MAP, type ChaseState, type Vec } from './chase.js';
+import { nextWaypoint } from './chaseMap.js';
 import { familyIn, passableCards, type CochonAction, type CochonState } from './engine.js';
 
 export type CochonBotIntent =
@@ -38,37 +39,26 @@ export function cochonBotAction(
 }
 
 /**
- * Chase steering: the runner heads for the big tree, chasers head for the runner
- * (a bit lazily, so a human runner has a chance). A sideways step gets them round
- * huts and stalls.
+ * Chase steering through the alleys: the runner follows the route to the big tree,
+ * chasers follow the route to the runner (straight at them once the way is clear).
+ * Chasers wobble a little: they're cousins, not missiles.
  */
 export function chaseBotDirection(state: ChaseState, playerId: number, random: () => number): Vec {
   const me = state.pos[playerId];
   if (!me) return { x: 0, y: 0 };
   const isRunner = playerId === state.runnerId;
-  // Chasers aim a little behind the runner and wobble: they're cousins, not missiles.
-  const runnerPos = state.pos[state.runnerId] ?? me;
-  const wobble = Math.sin(Date.now() / 700 + playerId) * 3;
-  const target = isRunner ? CHASE_MAP.goal : { x: runnerPos.x - 1.5, y: runnerPos.y + wobble };
-  let x = target.x - me.x;
-  let y = target.y - me.y;
+  const target = isRunner ? CHASE_MAP.goal : (state.pos[state.runnerId] ?? me);
+  const next = nextWaypoint(me, target, CHASE.bodyRadius);
+  let x = next.x - me.x;
+  let y = next.y - me.y;
   const len = Math.hypot(x, y);
   if (len < 0.5) return { x: 0, y: 0 };
   x /= len;
   y /= len;
-  for (const o of CHASE_MAP.obstacles) {
-    const ahead = { x: me.x + x * (o.r + 2), y: me.y + y * (o.r + 2) };
-    if (Math.hypot(ahead.x - o.x, ahead.y - o.y) < o.r + 1.5) {
-      // Step to whichever side of it is nearer the target.
-      const side = (o.y - me.y) * x - (o.x - me.x) * y > 0 ? -1 : 1;
-      [x, y] = [x - side * y * 0.9, y + side * x * 0.9];
-      break;
-    }
-  }
-  const jitter = (random() - 0.5) * 0.3;
-  const speed = isRunner ? 1 : 0.85;
-  const l2 = Math.hypot(x + jitter, y - jitter) || 1;
-  return { x: ((x + jitter) / l2) * speed, y: ((y - jitter) / l2) * speed };
+  const jitter = (random() - 0.5) * (isRunner ? 0.15 : 0.35);
+  const speed = isRunner ? 1 : 0.92;
+  const l2 = Math.hypot(x - y * jitter, y + x * jitter) || 1;
+  return { x: ((x - y * jitter) / l2) * speed, y: ((y + x * jitter) / l2) * speed };
 }
 
 /** Buttons a chase bot presses this step: boost when it matters, flap when close. */

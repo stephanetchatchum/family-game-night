@@ -73,7 +73,7 @@ export const DEFAULT_COCHON_SETTINGS: CochonSettings = {
   excludeAway: true,
   chase: true,
   chaseHeadStart: 3,
-  chaseSeconds: 30,
+  chaseSeconds: 45,
   autoFlap: false,
   stamps: true,
 };

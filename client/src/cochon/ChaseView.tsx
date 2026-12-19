@@ -8,7 +8,7 @@
  * "Up" always means "toward the big tree".
  */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CHASE_MAP, type CochonTableInfo, type PublicUser } from '@fgn/shared';
+import { CHASE, CHASE_MAP, nextWaypoint, type CochonTableInfo, type PublicUser } from '@fgn/shared';
 import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
@@ -40,6 +40,8 @@ function hasWebGL(): boolean {
 }
 
 interface Hud {
+  /** Screen angle (radians, 0 = straight ahead) of the way to go. */
+  arrow: number | null;
   secondsLeft: number;
   chasersMove: boolean;
   bonks: number;
@@ -61,6 +63,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
   const iAmRunner = runnerId === user.id;
   const iPlay = info.seats.some((s) => s.userId === user.id);
   const [hud, setHud] = useState<Hud>({
+    arrow: null,
     secondsLeft: 0,
     chasersMove: false,
     bonks: 0,
@@ -88,7 +91,14 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
         99,
         ...[...s.poses].filter(([id]) => id !== runnerId).map(([, p]) => dist(p, runner)),
       );
+      const target = iAmRunner ? CHASE_MAP.goal : runner;
+      let arrow: number | null = null;
+      if (me && target) {
+        const next = nextWaypoint(me, target, CHASE.bodyRadius);
+        arrow = Math.atan2(next.y - me.y, next.x - me.x) - (yawRef.current ?? -Math.PI / 2);
+      }
       setHud({
+        arrow,
         secondsLeft: Math.max(0, Math.ceil((s.snap.endsAt - serverNow) / 1000)),
         chasersMove: s.snap.chasersMove,
         bonks: s.snap.bonks,
@@ -101,31 +111,43 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
       });
     }, 200);
     return () => clearInterval(timer);
-  }, [table.chaseFrames, user.id, runnerId]);
+  }, [table.chaseFrames, user.id, runnerId, iAmRunner]);
 
-  // Controls: keyboard and joystick both set one direction ("up" = toward the tree).
+  // Controls: the joystick (or keys) say "forward / left / right" relative to the
+  // camera; 20 times a second that becomes a map direction, using where the camera
+  // faces right now (it turns as you turn). The flat map has a fixed "north up" view.
   const sendMove = useRef(table.move);
   const actions = useRef({ boost: table.boost, flap: table.flap });
+  const setInputRef = useRef(table.setChaseInput);
   useEffect(() => {
     sendMove.current = table.move;
     actions.current = { boost: table.boost, flap: table.flap };
+    setInputRef.current = table.setChaseInput;
   });
-  const lastSent = useRef({ x: 0, y: 0, at: 0 });
-  const setInputRef = useRef(table.setChaseInput);
+  const stick = useRef({ x: 0, y: 0 });
+  const yawRef = useRef<number | null>(null);
   const pushRef = useRef((jx: number, jy: number) => {
-    // Screen → map: up the screen = along the road, right = across it.
-    const x = -jy;
-    const y = jx;
-    setInputRef.current(x, y); // my character moves at once (no waiting for the server)
-    const now = performance.now();
-    const changed =
-      Math.abs(x - lastSent.current.x) > 0.05 || Math.abs(y - lastSent.current.y) > 0.05;
-    const stopping = x === 0 && y === 0 && (lastSent.current.x !== 0 || lastSent.current.y !== 0);
-    if ((changed && now - lastSent.current.at > 60) || stopping) {
-      lastSent.current = { x, y, at: now };
-      sendMove.current(Math.round(x * 100) / 100, Math.round(y * 100) / 100);
-    }
+    stick.current = { x: jx, y: jy };
   });
+  useEffect(() => {
+    let last = { x: 0, y: 0, at: 0 };
+    const timer = setInterval(() => {
+      const yaw = yawRef.current ?? -Math.PI / 2;
+      const { x: jx, y: jy } = stick.current;
+      const fx = Math.cos(yaw);
+      const fy = Math.sin(yaw);
+      const x = Math.round((fx * -jy - fy * jx) * 100) / 100;
+      const y = Math.round((fy * -jy + fx * jx) * 100) / 100;
+      setInputRef.current(x, y); // my character moves at once (no waiting for the server)
+      const now = performance.now();
+      const changed = Math.abs(x - last.x) > 0.04 || Math.abs(y - last.y) > 0.04;
+      if (changed || (now - last.at > 1000 && (x || y))) {
+        last = { x, y, at: now };
+        sendMove.current(x, y);
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const keys = new Set<string>();
@@ -238,7 +260,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
           : iAmRunner
             ? danger
               ? '😱 They’re right behind you! BOOST!'
-              : `🌳 Big tree: ${Math.max(0, Math.round(hud.toTree))} m`
+              : '🌳 Follow the arrow to the big tree (watch out for dead ends!)'
             : canFlapNow
               ? '🍃 Close enough: FLAP!'
               : `Catch ${nameOf(runnerId)} before the big tree!`}
@@ -250,6 +272,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
             <Chase3D
               frames={table.chaseFrames}
               input={table.chaseInput}
+              yawRef={yawRef}
               seats={info.seats}
               runnerId={runnerId}
               myId={user.id}
@@ -258,6 +281,15 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
           </Suspense>
         ) : (
           <FlatMap table={table} info={info} runnerId={runnerId} myId={user.id} />
+        )}
+        {!outcome && hud.arrow !== null && iPlay && (
+          <div
+            className="way-arrow"
+            style={{ transform: `translateX(-50%) rotate(${hud.arrow}rad)` }}
+            aria-hidden="true"
+          >
+            ⬆
+          </div>
         )}
         {!outcome && hud.releaseIn > 0 && (
           <div key={hud.releaseIn} className="release-count" role="status">
@@ -367,7 +399,7 @@ function ActionButton(props: {
   );
 }
 
-/** Low data mode: a flat top-down map (no 3D download). */
+/** Low data mode: a flat top-down map (no 3D download). North is up. */
 function FlatMap({
   table,
   info,
@@ -379,8 +411,8 @@ function FlatMap({
   runnerId: number;
   myId: number;
 }) {
-  const L = CHASE_MAP.length;
   const W = CHASE_MAP.width;
+  const H = CHASE_MAP.height;
   const refs = useRef(new Map<number, HTMLDivElement>());
   const animalRefs = useRef<(HTMLSpanElement | null)[]>([]);
   useEffect(() => {
@@ -392,43 +424,56 @@ function FlatMap({
         for (const [id, p] of s.poses) {
           const el = refs.current.get(id);
           if (!el) continue;
-          el.style.left = `${(p.x / L) * 100}%`;
-          el.style.top = `${(p.y / W) * 100}%`;
+          el.style.left = `${(p.x / W) * 100}%`;
+          el.style.top = `${(p.y / H) * 100}%`;
           el.dataset.facing = Math.cos(p.heading) < 0 ? 'left' : 'right';
         }
         s.animals.forEach((a, i) => {
           const el = animalRefs.current[i];
           if (!el) return;
-          el.style.left = `${(a.x / L) * 100}%`;
-          el.style.top = `${(a.y / W) * 100}%`;
+          el.style.left = `${(a.x / W) * 100}%`;
+          el.style.top = `${(a.y / H) * 100}%`;
         });
       }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [table.chaseFrames, table.chaseInput, myId, L, W]);
+  }, [table.chaseFrames, table.chaseInput, myId, W, H]);
 
+  const spot = CHASE_MAP.spots;
   return (
-    <div className="chase-field" style={{ aspectRatio: `${L} / ${W}` }}>
-      <svg viewBox={`0 0 ${L} ${W}`} className="chase-map" aria-hidden="true">
-        <rect width={L} height={W} fill="#7a5a36" />
-        <rect y={W / 2 - 7} width={L} height={14} fill="#a07c4f" />
+    <div className="chase-field" style={{ aspectRatio: `${W} / ${H}` }}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="chase-map" aria-hidden="true">
+        <rect width={W} height={H} fill="#6f7a3c" />
+        <rect
+          x={CHASE_MAP.stream.x0}
+          width={CHASE_MAP.stream.x1 - CHASE_MAP.stream.x0}
+          height={H}
+          fill="#3f86b5"
+        />
+        {CHASE_MAP.alleys.map((al, i) => (
+          <line
+            key={i}
+            x1={spot[al.a].x}
+            y1={spot[al.a].y}
+            x2={spot[al.b].x}
+            y2={spot[al.b].y}
+            stroke="#c99a62"
+            strokeWidth={al.r * 2}
+            strokeLinecap="round"
+          />
+        ))}
+        {CHASE_MAP.squares.map((sq, i) => (
+          <circle key={i} cx={sq.x} cy={sq.y} r={sq.r} fill="#c99a62" />
+        ))}
         {CHASE_MAP.obstacles.map((o, i) => (
           <circle
             key={i}
             cx={o.x}
             cy={o.y}
             r={o.r}
-            fill={
-              o.kind === 'hut'
-                ? '#8a5a2b'
-                : o.kind === 'stall'
-                  ? '#e94f37'
-                  : o.kind === 'well'
-                    ? '#8c8c94'
-                    : '#2f5d34'
-            }
+            fill={o.kind === 'stall' ? '#e94f37' : o.kind === 'well' ? '#8c8c94' : '#8b5a2b'}
           />
         ))}
         <circle
@@ -442,7 +487,7 @@ function FlatMap({
           x={CHASE_MAP.goal.x}
           y={CHASE_MAP.goal.y - 6}
           textAnchor="middle"
-          fontSize="3"
+          fontSize="3.5"
           fill="#fff3b0"
           fontWeight="900"
         >
@@ -470,7 +515,7 @@ function FlatMap({
           className={`chase-figure${seat.userId === runnerId ? ' is-runner' : ''}${seat.userId === myId ? ' is-me' : ''}`}
           style={{ left: '-20%', top: '50%' }}
         >
-          <Character appearance={seat.appearance} height={26} animation="walk" />
+          <Character appearance={seat.appearance} height={22} animation="walk" />
           <span className="chase-name">
             {seat.userId === runnerId ? '🐷 ' : ''}
             {seat.userId === myId ? 'You' : seat.nickname}

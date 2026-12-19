@@ -1,0 +1,409 @@
+/**
+ * Builds the chase village in 3D from the shared layout (chaseMap.ts): dirt alleys,
+ * squares, the stream and its bridge, and houses filling every space between alleys.
+ *
+ * Houses, bushes and trees use "instanced" meshes (one draw call for hundreds of
+ * copies), so cheap phones can cope. Everything is plain low-poly shapes for now;
+ * real models can replace the parts later.
+ */
+import * as THREE from 'three';
+import { CHASE_MAP, seededRandom, walkableDepth } from '@fgn/shared';
+
+const mat = (color: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}) =>
+  new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+
+/** Many copies of one shape, each with its own position, size, turn and colour. */
+class Batch {
+  private items: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+  constructor(
+    private geo: THREE.BufferGeometry,
+    private material: THREE.Material,
+  ) {}
+  add(
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rotY: number,
+    color: string,
+  ) {
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    this.items.push({ m, c: new THREE.Color(color) });
+  }
+  build(scene: THREE.Scene) {
+    if (!this.items.length) return;
+    const mesh = new THREE.InstancedMesh(this.geo, this.material, this.items.length);
+    this.items.forEach((it, i) => {
+      mesh.setMatrixAt(i, it.m);
+      mesh.setColorAt(i, it.c);
+    });
+    scene.add(mesh);
+  }
+}
+
+const pick = <T>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length)]!;
+
+export function buildVillage(scene: THREE.Scene) {
+  const W = CHASE_MAP.width;
+  const H = CHASE_MAP.height;
+  const r = seededRandom(20261219);
+  const { x0, x1 } = CHASE_MAP.stream;
+
+  // Sky, light and haze: a warm evening.
+  scene.background = new THREE.Color('#f2a65a');
+  scene.fog = new THREE.Fog('#eaa06c', 30, 95);
+  scene.add(new THREE.HemisphereLight('#ffe7c2', '#4d3a3a', 1.5));
+  const sun = new THREE.DirectionalLight('#ffcf8a', 1.5);
+  sun.position.set(-40, 50, 30);
+  scene.add(sun);
+
+  // Ground: grass, with the stream running north–south.
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + 120, H + 120), mat('#86924a'));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(W / 2, 0, H / 2);
+  scene.add(ground);
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(x1 - x0, H + 120),
+    new THREE.MeshLambertMaterial({ color: '#3f86b5', emissive: '#12304a' }),
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set((x0 + x1) / 2, 0.015, H / 2);
+  scene.add(water);
+  // Reeds along the banks.
+  const reeds = new Batch(new THREE.ConeGeometry(0.15, 1.2, 4), mat('#5f7d36'));
+  for (let z = -30; z < H + 30; z += 1.6) {
+    for (const x of [x0 - 0.4, x1 + 0.4]) {
+      if (walkableDepth({ x, y: z }) > -1) continue;
+      reeds.add(
+        x + (r() - 0.5),
+        0.6,
+        z + (r() - 0.5),
+        1,
+        0.7 + r() * 0.6,
+        1,
+        0,
+        pick(['#5f7d36', '#6e8c3c'], r),
+      );
+    }
+  }
+  reeds.build(scene);
+
+  // Dirt alleys and squares (slightly raised so they sit on the grass).
+  const dirt = mat('#c99a62');
+  for (const al of CHASE_MAP.alleys) {
+    const a = CHASE_MAP.spots[al.a];
+    const b = CHASE_MAP.spots[al.b];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const isBridge = (a.x < x0 && b.x > x1) || (b.x < x0 && a.x > x1);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(len + al.r, al.r * 2), dirt);
+    strip.rotation.x = -Math.PI / 2;
+    strip.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x);
+    strip.position.set((a.x + b.x) / 2, 0.03, (a.y + b.y) / 2);
+    scene.add(strip);
+    if (isBridge) {
+      // A wooden bridge over the water, with rails.
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(x1 - x0 + 4, 0.3, al.r * 2),
+        mat('#8b5a2b'),
+      );
+      bridge.position.set((x0 + x1) / 2, 0.2, a.y);
+      scene.add(bridge);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 4, 0.2, 0.2), mat('#6b4423'));
+        rail.position.set((x0 + x1) / 2, 1.1, a.y + side * (al.r - 0.2));
+        scene.add(rail);
+        for (let x = x0 - 2; x <= x1 + 2; x += 2.4) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 0.2), mat('#6b4423'));
+          post.position.set(x, 0.6, a.y + side * (al.r - 0.2));
+          scene.add(post);
+        }
+      }
+    }
+  }
+  for (const sq of CHASE_MAP.squares) {
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(sq.r, 20), dirt);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(sq.x, 0.035, sq.y);
+    scene.add(disc);
+  }
+
+  // Houses, garden walls, bushes and trees fill everything that isn't an alley.
+  const unit = new THREE.CylinderGeometry(1, 1, 1, 9);
+  const roundWalls = new Batch(unit, mat('#ffffff'));
+  const thatch = new Batch(new THREE.ConeGeometry(1, 1, 9), mat('#ffffff'));
+  const boxWalls = new Batch(new THREE.BoxGeometry(1, 1, 1), mat('#ffffff'));
+  const tinRoofs = new Batch(new THREE.ConeGeometry(0.75, 1, 4), mat('#ffffff'));
+  const doors = new Batch(new THREE.BoxGeometry(1, 1, 1), mat('#3b2416'));
+  const bushes = new Batch(new THREE.IcosahedronGeometry(1, 0), mat('#ffffff'));
+  const lowWalls = new Batch(new THREE.BoxGeometry(1, 1, 1), mat('#ffffff'));
+  const trunks = new Batch(new THREE.CylinderGeometry(0.25, 0.4, 1, 6), mat('#6b4423'));
+  const fronds = new Batch(new THREE.ConeGeometry(1, 1, 7), mat('#ffffff'));
+  const mudColours = ['#b9774a', '#c48655', '#a8693f', '#d19a68', '#e0c39a'];
+  const thatchColours = ['#a8803e', '#b8904a', '#93702f'];
+  const tinColours = ['#9aa3a8', '#8d5a3c', '#b04a3a', '#6f8f9a'];
+
+  /** Which way to the nearest alley (so doors face it). */
+  const faceAlley = (x: number, z: number) => {
+    let best = { d: -Infinity, a: 0 };
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const d = walkableDepth({ x: x + Math.cos(a) * 4, y: z + Math.sin(a) * 4 });
+      if (d > best.d) best = { d, a };
+    }
+    return best.a;
+  };
+
+  const STEP = 5.5;
+  for (let gx = -20; gx < W + 20; gx += STEP) {
+    for (let gz = -20; gz < H + 20; gz += STEP) {
+      const x = gx + (r() - 0.5) * 2;
+      const z = gz + (r() - 0.5) * 2;
+      if (x > x0 - 2.5 && x < x1 + 2.5) continue; // the stream
+      const depth = walkableDepth({ x, y: z });
+      if (depth > -1.6) continue; // in or right next to an alley
+      if (depth > -3.4) {
+        // The edge of an alley: a bush or a bit of low mud wall.
+        if (r() < 0.55) {
+          const s = 0.8 + r() * 0.7;
+          bushes.add(
+            x,
+            s * 0.6,
+            z,
+            s,
+            s * 0.8,
+            s,
+            r() * 6,
+            pick(['#4f7a32', '#5e8c3a', '#3f6b2c'], r),
+          );
+        } else {
+          lowWalls.add(
+            x,
+            0.6,
+            z,
+            3.2,
+            1.2,
+            0.6,
+            faceAlley(x, z) + Math.PI / 2,
+            pick(mudColours, r),
+          );
+        }
+        continue;
+      }
+      const roll = r();
+      if (roll < 0.18) {
+        // A palm tree.
+        const h = 4 + r() * 3;
+        trunks.add(x, h / 2, z, 1, h, 1, 0, '#6b4423');
+        for (let k = 0; k < 3; k++) {
+          fronds.add(
+            x,
+            h + 0.2 - k * 0.3,
+            z,
+            2.4 - k * 0.4,
+            0.8,
+            2.4 - k * 0.4,
+            k,
+            pick(['#3f7a35', '#4c8c3b'], r),
+          );
+        }
+      } else if (roll < 0.6) {
+        // A round mud hut with a thatched roof.
+        const s = 1.6 + r() * 0.8;
+        const wallH = 2.2 + r() * 0.5;
+        roundWalls.add(x, wallH / 2, z, s, wallH, s, 0, pick(mudColours, r));
+        thatch.add(
+          x,
+          wallH + s * 0.75,
+          z,
+          s * 1.35,
+          s * 1.5,
+          s * 1.35,
+          r() * 6,
+          pick(thatchColours, r),
+        );
+        const a = faceAlley(x, z);
+        doors.add(x + Math.cos(a) * s, 0.8, z + Math.sin(a) * s, 0.3, 1.6, 0.9, -a, '#3b2416');
+      } else {
+        // A square house with a tin roof.
+        const w = 3 + r() * 1.5;
+        const d = 2.6 + r() * 1.2;
+        const wallH = 2.4 + r() * 0.6;
+        const a = faceAlley(x, z);
+        boxWalls.add(x, wallH / 2, z, w, wallH, d, -a, pick(mudColours, r));
+        tinRoofs.add(
+          x,
+          wallH + 0.55,
+          z,
+          w * 0.95,
+          1.1,
+          d * 0.95,
+          -a + Math.PI / 4,
+          pick(tinColours, r),
+        );
+        doors.add(
+          x + Math.cos(a) * (w / 2),
+          0.8,
+          z + Math.sin(a) * (w / 2),
+          0.3,
+          1.6,
+          0.9,
+          -a,
+          '#3b2416',
+        );
+      }
+    }
+  }
+  for (const b of [
+    roundWalls,
+    thatch,
+    boxWalls,
+    tinRoofs,
+    doors,
+    bushes,
+    lowWalls,
+    trunks,
+    fronds,
+  ]) {
+    b.build(scene);
+  }
+
+  // Things in the alleys.
+  for (const o of CHASE_MAP.obstacles) {
+    const g = new THREE.Group();
+    if (o.kind === 'stall') {
+      const table = new THREE.Mesh(
+        new THREE.BoxGeometry(o.r * 1.6, 0.9, o.r * 1.2),
+        mat('#8d6238'),
+      );
+      table.position.y = 0.45;
+      g.add(table);
+      const cloth = new THREE.Mesh(
+        new THREE.ConeGeometry(o.r * 1.4, 0.9, 4),
+        mat(pick(['#e94f37', '#f5b700', '#2e86ab', '#7fb800'], r)),
+      );
+      cloth.position.y = 2.6;
+      cloth.rotation.y = Math.PI / 4;
+      g.add(cloth);
+      for (let i = 0; i < 6; i++) {
+        const fruit = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 6, 4),
+          mat(pick(['#f5b700', '#e94f37', '#7fb800'], r)),
+        );
+        fruit.position.set((i - 2.5) * 0.4, 1.05, (i % 2) * 0.35 - 0.17);
+        g.add(fruit);
+      }
+      for (const [px, pz] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.3, 4), mat('#5a3d22'));
+        pole.position.set(px * o.r * 0.75, 1.15, pz * o.r * 0.55);
+        g.add(pole);
+      }
+    } else if (o.kind === 'well') {
+      const ring = new THREE.Mesh(
+        new THREE.CylinderGeometry(o.r, o.r * 1.05, 1.1, 12, 1, true),
+        mat('#8c8c94', { side: THREE.DoubleSide }),
+      );
+      ring.position.y = 0.55;
+      g.add(ring);
+      const w = new THREE.Mesh(new THREE.CircleGeometry(o.r * 0.95, 12), mat('#2b5d8a'));
+      w.rotation.x = -Math.PI / 2;
+      w.position.y = 0.35;
+      g.add(w);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(o.r * 2.4, 0.2, 0.2), mat('#6b4423'));
+      beam.position.y = 2.4;
+      g.add(beam);
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.4, 0.2), mat('#6b4423'));
+        post.position.set(side * o.r * 1.1, 1.2, 0);
+        g.add(post);
+      }
+    } else if (o.kind === 'cart') {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 1.6), mat('#8b5a2b'));
+      bed.position.y = 0.9;
+      g.add(bed);
+      for (const side of [-1, 1]) {
+        const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.12, 5, 10), mat('#3b2416'));
+        wheel.position.set(0, 0.6, side * 0.9);
+        g.add(wheel);
+      }
+      const load = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), mat('#f5b700'));
+      load.position.set(0.3, 1.5, 0);
+      g.add(load);
+    } else {
+      const pot = new THREE.Mesh(new THREE.SphereGeometry(o.r * 0.8, 8, 6), mat('#8a4b2a'));
+      pot.position.y = o.r * 0.7;
+      g.add(pot);
+    }
+    g.position.set(o.x, 0, o.y);
+    scene.add(g);
+  }
+
+  // The big tree: SAFE. Huge, with a glowing ring and light, visible over the roofs.
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 9, 8), mat('#6b4423'));
+  trunk.position.y = 4.5;
+  tree.add(trunk);
+  const greens = ['#2f6b3a', '#3c8247', '#2a5e33', '#45914f'];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(3.4 + r(), 0), mat(greens[i % 4]!));
+    crown.position.set(Math.cos(a) * 3, 10 + r() * 2, Math.sin(a) * 3);
+    tree.add(crown);
+  }
+  const top = new THREE.Mesh(new THREE.IcosahedronGeometry(4, 0), mat('#3c8247'));
+  top.position.y = 13;
+  tree.add(top);
+  tree.position.set(CHASE_MAP.goal.x, 0, CHASE_MAP.goal.y);
+  scene.add(tree);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(CHASE_MAP.goal.r + 0.8, CHASE_MAP.goal.r + 2.2, 32),
+    new THREE.MeshBasicMaterial({
+      color: '#fff3a0',
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(CHASE_MAP.goal.x, 0.06, CHASE_MAP.goal.y);
+  scene.add(ring);
+  const glow = new THREE.PointLight('#ffe680', 60, 40);
+  glow.position.set(CHASE_MAP.goal.x, 8, CHASE_MAP.goal.y);
+  scene.add(glow);
+  // A tall beam of light so you can find it from anywhere.
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.8, 2.5, 60, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#fff3a0',
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  beam.position.set(CHASE_MAP.goal.x, 30, CHASE_MAP.goal.y);
+  scene.add(beam);
+
+  // Hills all round, so the edge of the world isn't bare.
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const hill = new THREE.Mesh(
+      new THREE.ConeGeometry(14 + r() * 10, 10 + r() * 8, 6),
+      mat(pick(['#7a5a7a', '#86627e', '#6e5070'], r)),
+    );
+    hill.position.set(W / 2 + Math.cos(a) * (W * 0.75), 4, H / 2 + Math.sin(a) * (H * 0.85));
+    scene.add(hill);
+  }
+
+  return { ring };
+}

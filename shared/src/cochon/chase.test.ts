@@ -14,6 +14,7 @@ import {
   type ChaseSettings,
   type ChaseState,
 } from './chase.js';
+import { clearLine, nextWaypoint, walkableDepth } from './chaseMap.js';
 
 const RUNNER = 1;
 const [X, Y] = [2, 3];
@@ -28,25 +29,25 @@ function run(s: ChaseState, from: number, until: number) {
   return events;
 }
 
-/** A quiet spot in the road, away from stalls and animals' paths. */
-const QUIET = { x: 16, y: 34 };
+/** A quiet spot: the long alley going east (y = 62), away from the pot, well and animals. */
+const QUIET = { x: 16, y: 62 };
 
 describe('the chase', () => {
   it('chasers wait during the head start; the runner moves', () => {
     const s = createChase(RUNNER, [X, Y], settings, 0);
-    setInput(s, RUNNER, { x: 1, y: 0 });
-    setInput(s, X, { x: 1, y: 0 });
+    setInput(s, RUNNER, { x: 0, y: -1 });
+    setInput(s, X, { x: 0, y: -1 });
     const chaserStart = { ...s.pos[X]! };
     run(s, 0, 1000);
     expect(s.pos[X]).toEqual(chaserStart);
-    expect(s.pos[RUNNER]!.x).toBeGreaterThan(CHASE_MAP.start.x + 8);
+    expect(s.pos[RUNNER]!.y).toBeLessThan(CHASE_MAP.start.y - 8);
   });
 
   it('touching the big tree = safe', () => {
     const s = createChase(RUNNER, [X], settings, 0);
     const g = CHASE_MAP.goal;
-    s.pos[RUNNER] = { x: g.x - 12, y: g.y };
-    setInput(s, RUNNER, { x: 1, y: 0 });
+    s.pos[RUNNER] = { x: g.x - 6, y: g.y + 6 };
+    setInput(s, RUNNER, { x: 0.7, y: -0.7 });
     const events = run(s, 0, 3000);
     expect(events).toContainEqual({ type: 'safe' });
     expect(s.outcome).toBe('safe');
@@ -125,17 +126,28 @@ describe('the chase', () => {
     expect(before - s.pos[RUNNER]!.y).toBeCloseTo(CHASE.runnerSpeed * 0.1, 5);
   });
 
-  it('nobody walks off the map or through huts', () => {
+  it('nobody walks through houses: running into the side of an alley stops you', () => {
     const s = createChase(RUNNER, [X], settings, 0);
-    setInput(s, RUNNER, { x: -1, y: 0 });
-    run(s, 0, 4000);
-    expect(s.pos[RUNNER]!.x).toBeGreaterThanOrEqual(CHASE.bodyRadius);
-    const hut = CHASE_MAP.obstacles[0]!;
-    s.pos[RUNNER] = { x: hut.x, y: hut.y + hut.r + 3 };
-    setInput(s, RUNNER, { x: 0, y: -1 });
-    run(s, 4000, 4400);
-    const d = Math.hypot(s.pos[RUNNER]!.x - hut.x, s.pos[RUNNER]!.y - hut.y);
-    expect(d).toBeGreaterThanOrEqual(hut.r + CHASE.bodyRadius - 0.01);
+    s.pos[RUNNER] = { ...QUIET };
+    setInput(s, RUNNER, { x: 0, y: 1 }); // south, into the houses beside the alley
+    run(s, 0, 3000);
+    expect(walkableDepth(s.pos[RUNNER]!)).toBeGreaterThanOrEqual(CHASE.bodyRadius - 0.01);
+    expect(s.pos[RUNNER]!.y).toBeLessThan(QUIET.y + 5);
+  });
+
+  it('the village has dead ends: running up one does not reach the tree', () => {
+    const s = createChase(RUNNER, [X], { ...settings, timeLimitMs: 60_000 }, 0);
+    s.pos[RUNNER] = { x: 66, y: 88 }; // the end of the southern dead end
+    setInput(s, RUNNER, { x: 1, y: 0 });
+    run(s, 0, 3000);
+    expect(s.pos[RUNNER]!.x).toBeLessThan(72);
+  });
+
+  it('the route finder goes round, not through, the houses', () => {
+    const from = CHASE_MAP.start;
+    const first = nextWaypoint(from, CHASE_MAP.goal, CHASE.bodyRadius);
+    expect(clearLine(from, first, CHASE.bodyRadius)).toBe(true);
+    expect(clearLine(from, CHASE_MAP.goal, CHASE.bodyRadius)).toBe(false);
   });
 
   it('snapshots carry headings, boosts and recharge times', () => {

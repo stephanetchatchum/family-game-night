@@ -1,10 +1,10 @@
 /**
- * The chase in 3D: a low-poly village at dusk, the road down the middle, and the big
- * tree at the end. Everything is built from simple shapes (no model files to download),
- * so real models can replace them later without changing the game.
+ * The chase in 3D: the cousins, animals, dust and camera. The village itself is built in
+ * village3d.ts. Everything is simple shapes (no model files to download), so real
+ * models can replace them later without changing the game.
  *
  * It only DRAWS: positions, flaps and the end come from the server. The camera sits
- * behind the local player looking down the road, so "up" always means "toward the tree".
+ * behind you and turns as you turn, like most 3D games.
  *
  * Map → 3D: map x = world X (along the road), map y = world Z (across it).
  */
@@ -17,6 +17,7 @@ import {
   type ChaseEvent,
 } from '@fgn/shared';
 import { ChaseSmoother } from './chaseSample';
+import { buildVillage } from './village3d';
 import type { ChaseFrame } from './useCochonTable';
 
 interface Seat {
@@ -29,6 +30,8 @@ interface Props {
   frames: { current: ChaseFrame[] };
   /** My joystick direction (map space), for instant movement. */
   input: { current: { x: number; y: number } };
+  /** Written every frame: which way the camera faces (map radians). */
+  yawRef: { current: number | null };
   seats: Seat[];
   runnerId: number;
   myId: number;
@@ -131,90 +134,6 @@ function makePerson(appearance: CharacterAppearance, isRunner: boolean) {
   return { g, body, legs, arms, leaf, phase: Math.random() * 10, flapUntil: 0, wobbleUntil: 0 };
 }
 
-function makeTree(scale = 1) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4 * scale, 0.6 * scale, 3 * scale, 6),
-    mat('#6b4423'),
-  );
-  trunk.position.y = 1.5 * scale;
-  g.add(trunk);
-  const greens = ['#2f6b3a', '#3c8247', '#2a5e33'];
-  for (let i = 0; i < 3; i++) {
-    const crown = new THREE.Mesh(
-      new THREE.IcosahedronGeometry((1.8 - i * 0.3) * scale, 0),
-      mat(greens[i]!),
-    );
-    crown.position.set((i - 1) * 0.6 * scale, (3.4 + i * 0.9) * scale, (i % 2) * 0.5 * scale);
-    g.add(crown);
-  }
-  return g;
-}
-
-function makeHut() {
-  const g = new THREE.Group();
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 3, 9), mat('#c9a36b'));
-  wall.position.y = 1.5;
-  g.add(wall);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3.2, 9), mat('#8a5a2b'));
-  roof.position.y = 4.4;
-  g.add(roof);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 1.2), mat('#4a2f17'));
-  door.position.set(3.3, 0.9, 0);
-  g.add(door);
-  return g;
-}
-
-function makeStall() {
-  const g = new THREE.Group();
-  const table = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 2.4), mat('#8d6238'));
-  table.position.y = 0.45;
-  g.add(table);
-  const colors = ['#e94f37', '#f5b700', '#2e86ab', '#7fb800'];
-  const canopy = new THREE.Mesh(
-    new THREE.ConeGeometry(2.8, 1, 4),
-    mat(colors[Math.floor(Math.random() * colors.length)]!),
-  );
-  canopy.position.y = 2.8;
-  canopy.rotation.y = Math.PI / 4;
-  g.add(canopy);
-  for (const [x, z] of [
-    [-1.4, -1],
-    [1.4, -1],
-    [-1.4, 1],
-    [1.4, 1],
-  ] as const) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 4), mat('#5a3d22'));
-    pole.position.set(x, 1.2, z);
-    g.add(pole);
-  }
-  // A few fruits on the table.
-  for (let i = 0; i < 5; i++) {
-    const fruit = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 6, 4),
-      mat(i % 2 ? '#f5b700' : '#e94f37'),
-    );
-    fruit.position.set(-1.1 + i * 0.55, 1.05, (i % 2) * 0.4 - 0.2);
-    g.add(fruit);
-  }
-  return g;
-}
-
-function makeWell() {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.2, 2.4, 1.2, 10, 1, true),
-    mat('#8c8c94', { side: THREE.DoubleSide }),
-  );
-  ring.position.y = 0.6;
-  g.add(ring);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(2.1, 10), mat('#2b5d8a'));
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.4;
-  g.add(water);
-  return g;
-}
-
 function makeAnimal(kind: 'chicken' | 'goat') {
   const g = new THREE.Group();
   if (kind === 'chicken') {
@@ -257,7 +176,7 @@ function makeAnimal(kind: 'chicken' | 'goat') {
   return g;
 }
 
-export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props) {
+export function Chase3D({ frames, input, yawRef, seats, runnerId, myId, events }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const eventsRef = useRef(events);
   useEffect(() => {
@@ -272,93 +191,9 @@ export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props)
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#f0a35e');
-    scene.fog = new THREE.Fog('#e8946a', 40, 110);
-    scene.add(new THREE.HemisphereLight('#ffe2b8', '#5a3b4a', 1.4));
-    const sun = new THREE.DirectionalLight('#ffd08a', 1.6);
-    sun.position.set(-30, 40, -20);
-    scene.add(sun);
-
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 200);
+    const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 220);
     const smoother = new ChaseSmoother(myId, input);
-
-    // Ground, road and the edge of the village.
-    const L = CHASE_MAP.length;
-    const W = CHASE_MAP.width;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(L + 80, W + 80), mat('#a8743f'));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(L / 2, 0, W / 2);
-    scene.add(ground);
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(L, 14), mat('#c89a63'));
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(L / 2, 0.01, W / 2);
-    scene.add(road);
-    // Grass tufts and a fence around the edge, so the map's limits are visible.
-    const fenceMat = mat('#6d4a2a');
-    for (let x = 0; x <= L; x += 3) {
-      for (const z of [0, W]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.2, 0.25), fenceMat);
-        post.position.set(x, 0.6, z);
-        scene.add(post);
-      }
-    }
-    for (const x of [0, L]) {
-      for (let z = 0; z <= W; z += 3) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.2, 0.25), fenceMat);
-        post.position.set(x, 0.6, z);
-        scene.add(post);
-      }
-    }
-    for (let i = 0; i < 70; i++) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 4), mat('#6f8f3a'));
-      const z = Math.random() < 0.5 ? Math.random() * 13 : W - Math.random() * 13;
-      tuft.position.set(Math.random() * L, 0.35, z);
-      scene.add(tuft);
-    }
-    // Background hills.
-    for (let i = 0; i < 8; i++) {
-      const hill = new THREE.Mesh(
-        new THREE.ConeGeometry(18 + Math.random() * 10, 14, 6),
-        mat('#7a5a7a'),
-      );
-      hill.position.set(L + 30 + Math.random() * 20, 5, i * 9 - 10);
-      scene.add(hill);
-    }
-
-    for (const o of CHASE_MAP.obstacles) {
-      const obj =
-        o.kind === 'hut'
-          ? makeHut()
-          : o.kind === 'stall'
-            ? makeStall()
-            : o.kind === 'well'
-              ? makeWell()
-              : makeTree();
-      obj.position.set(o.x, 0, o.y);
-      obj.scale.setScalar(o.kind === 'hut' ? o.r / 3.4 : o.kind === 'stall' ? o.r / 2 : 1);
-      if (o.kind === 'hut') obj.rotation.y = Math.atan2(W / 2 - o.y, 0) - Math.PI / 2;
-      scene.add(obj);
-    }
-
-    // The big tree: SAFE. A glowing ring and a light so you can see it from far away.
-    const goal = makeTree(2.1);
-    goal.position.set(CHASE_MAP.goal.x, 0, CHASE_MAP.goal.y);
-    scene.add(goal);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(CHASE_MAP.goal.r + 0.8, CHASE_MAP.goal.r + 2, 32),
-      new THREE.MeshBasicMaterial({
-        color: '#fff3a0',
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(CHASE_MAP.goal.x, 0.05, CHASE_MAP.goal.y);
-    scene.add(ring);
-    const glow = new THREE.PointLight('#ffe680', 40, 30);
-    glow.position.set(CHASE_MAP.goal.x, 6, CHASE_MAP.goal.y);
-    scene.add(glow);
+    const { ring } = buildVillage(scene);
 
     const animals = CHASE_MAP.animals.map((a) => {
       const m = makeAnimal(a.kind);
@@ -398,8 +233,12 @@ export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props)
     observer.observe(host);
     resize();
 
-    const camPos = new THREE.Vector3(-10, 8, W / 2);
-    const camLook = new THREE.Vector3(0, 1, W / 2);
+    // Camera: behind me, swinging round as I turn. "Forward" on the joystick = where
+    // the camera looks (ChaseView reads the yaw to turn the joystick into a direction).
+    let yaw = -Math.PI / 2; // facing up the first alley
+    const start = CHASE_MAP.start;
+    const camPos = new THREE.Vector3(start.x, 7, start.y + 10);
+    const camLook = new THREE.Vector3(start.x, 1.5, start.y - 6);
     let seenEvent = 0;
     let lastPuff = 0;
     let frame = 0;
@@ -467,13 +306,24 @@ export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props)
         }
         if (now - lastPuff > 70) lastPuff = now;
 
-        // Camera: behind and above me (or the runner if I'm only watching), looking
-        // down the road toward the tree.
-        const me = sample.poses.get(myId) ?? sample.poses.get(runnerId);
+        // Camera: behind me (or the runner if I'm only watching).
+        const meId = sample.poses.has(myId) ? myId : runnerId;
+        const me = sample.poses.get(meId);
         if (me) {
-          const target = new THREE.Vector3(me.x - 11, 7.5, me.y * 0.7 + (W / 2) * 0.3);
-          camPos.lerp(target, Math.min(1, dt * 4));
-          camLook.lerp(new THREE.Vector3(me.x + 8, 1.5, me.y), Math.min(1, dt * 5));
+          if (me.speed > 1.5) {
+            let d = me.heading - yaw;
+            while (d > Math.PI) d -= Math.PI * 2;
+            while (d < -Math.PI) d += Math.PI * 2;
+            yaw += d * Math.min(1, dt * 2.6);
+          }
+          yawRef.current = yaw;
+          const fx = Math.cos(yaw);
+          const fz = Math.sin(yaw);
+          camPos.lerp(
+            new THREE.Vector3(me.x - fx * 9.5, 6.5, me.y - fz * 9.5),
+            Math.min(1, dt * 5),
+          );
+          camLook.lerp(new THREE.Vector3(me.x + fx * 6, 1.6, me.y + fz * 6), Math.min(1, dt * 6));
         }
       }
       camera.position.copy(camPos);
@@ -512,7 +362,7 @@ export function Chase3D({ frames, input, seats, runnerId, myId, events }: Props)
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [frames, input, seats, runnerId, myId]);
+  }, [frames, input, yawRef, seats, runnerId, myId]);
 
   return <div ref={hostRef} className="chase-3d" />;
 }
