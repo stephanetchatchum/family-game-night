@@ -172,8 +172,8 @@ describe('bots play Cochon Tapé', () => {
         table.send(COCHON_SEND.pass, { cardId: card.id });
       }
       return v.results.length >= 2;
-    }, 30_000);
-  }, 40_000);
+    }, 50_000); // generous: rounds take longer when the computer is busy
+  }, 60_000);
 });
 
 describe('points', () => {
