@@ -19,6 +19,7 @@ import {
 import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
+import { EarnedPoints } from '../check/TableBits';
 import { ChaseSmoother, sampleChase } from './chaseSample';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
@@ -378,6 +379,12 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
               {hud.bonks === 1 ? '' : 's'}! 🐷💪
             </p>
             <p>Everyone cheers for the bravest cochon 🎉</p>
+            {!info.practice && (
+              <EarnedPoints
+                points={table.earned.chase ? (table.earned.chase[user.id] ?? 0) : undefined}
+                label="from the chase"
+              />
+            )}
             <div className="overlay-actions">
               {iAmHost && (
                 <button className="btn btn-primary" onClick={table.rematch}>

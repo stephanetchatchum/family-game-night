@@ -47,6 +47,25 @@ describe('leaderboard', () => {
     expect(nkeng.gamesPlayed).toBe(3);
   });
 
+  it('"tonight" counts only the last 12 hours', async () => {
+    const now = new Date();
+    const before = await getLeaderboard(server.db, 'tonight', now);
+    const ayukBefore = before.rows.find((r) => r.nickname === 'Ayuk')?.points ?? 0;
+    // Saved in another month's season so the monthly tests below aren't affected.
+    await recordAwards(server.db, 'check', [{ userId: ids.Ayuk!, reason: 'played', points: 4 }], {
+      now: new Date('2027-06-15T12:00:00Z'),
+    });
+    const tonight = await getLeaderboard(server.db, 'tonight', now);
+    expect(tonight.scope).toBe('tonight');
+    expect(tonight.rows.find((r) => r.nickname === 'Ayuk')!.points).toBe(ayukBefore + 4);
+    const later = await getLeaderboard(
+      server.db,
+      'tonight',
+      new Date(now.getTime() + 13 * 3600_000),
+    );
+    expect(later.rows).toEqual([]);
+  });
+
   it('narrows to one game', async () => {
     const DEC = new Date('2026-12-15T12:00:00Z');
     await recordAwards(server.db, 'cochon', [{ userId: ids.Nkeng!, reason: 'played', points: 7 }], {

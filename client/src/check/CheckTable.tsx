@@ -16,7 +16,7 @@ import { Celebration } from '../components/Celebration';
 import { Character } from '../components/Character';
 import { CardBack, CardFace, SUIT_NAME, SUIT_SYMBOL } from './CardFace';
 import { MoveHistory, Spotlight, Ticker } from './GameMessages';
-import { Reaction, TableMessage } from './TableBits';
+import { EarnedPoints, Reaction, TableMessage } from './TableBits';
 import { useCheckTable } from './useCheckTable';
 import './table.css';
 
@@ -395,6 +395,7 @@ export function CheckTable({ roomId, user, onLeave, voiceControls }: Props) {
           format={view.settings.format}
           eliminated={view.eliminatedOrder}
           canRematch={iAmHost}
+          earned={table.earned.game?.[user.id]}
           onRematch={table.rematch}
           onLeave={onLeave}
         />
@@ -452,6 +453,7 @@ function MatchOver(props: {
   format: 'single' | 'elimination';
   eliminated: number[];
   canRematch: boolean;
+  earned: number | undefined;
   onRematch: () => void;
   onLeave: () => void;
 }) {
@@ -464,7 +466,7 @@ function MatchOver(props: {
         {props.format === 'elimination' && props.eliminated.length > 0 && (
           <p>Out in this order: {props.eliminated.map((id) => props.nameOf(id)).join(', ')}</p>
         )}
-        <p className="field-hint">Everyone who played gets points on the leaderboard.</p>
+        <EarnedPoints points={props.earned} />
         <div className="overlay-actions">
           {props.canRematch && (
             <button className="btn btn-primary" onClick={props.onRematch}>

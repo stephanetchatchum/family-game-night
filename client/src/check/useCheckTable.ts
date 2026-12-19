@@ -12,6 +12,7 @@ import {
   type CheckView,
   type Suit,
   type TableInfo,
+  type PointsEarned,
   type TableReaction,
 } from '@fgn/shared';
 import { getToken } from '../api';
@@ -28,6 +29,11 @@ export function useCheckTable(roomId: string) {
   /** Recent game events (for toasts and little animations). */
   const [events, setEvents] = useState<{ key: number; event: CheckEvent }[]>([]);
   const [refused, setRefused] = useState<{ key: number; reason: string } | null>(null);
+  /** Points just earned, per player, for the game and (Cochon Tapé) the chase. */
+  const [earned, setEarned] = useState<{
+    game?: Record<number, number>;
+    chase?: Record<number, number>;
+  }>({});
   const [reactions, setReactions] = useState<
     { key: number; userId: number; emoji: TableReaction }[]
   >([]);
@@ -60,7 +66,10 @@ export function useCheckTable(roomId: string) {
       let matchNumber = 0;
       room.onMessage(TABLE_RECEIVE.info, (i: TableInfo) => {
         // A rematch started: clear the previous game's move feed.
-        if (matchNumber && i.matchNumber !== matchNumber) setEvents([]);
+        if (matchNumber && i.matchNumber !== matchNumber) {
+          setEvents([]);
+          setEarned({});
+        }
         matchNumber = i.matchNumber;
         setInfo(i);
       });
@@ -74,6 +83,9 @@ export function useCheckTable(roomId: string) {
         setRefused({ key: Date.now(), reason: r.reason }),
       );
       room.onMessage(TABLE_RECEIVE.ended, (m: { by: string | null }) => setEndedBy(m.by));
+      room.onMessage(TABLE_RECEIVE.pointsEarned, (m: PointsEarned) =>
+        setEarned((old) => ({ ...old, [m.kind]: m.totals })),
+      );
       room.onMessage(TABLE_RECEIVE.reaction, (r: { userId: number; emoji: TableReaction }) =>
         setReactions((old) => [...old.slice(-10), { ...r, key: Date.now() + Math.random() }]),
       );
@@ -112,6 +124,7 @@ export function useCheckTable(roomId: string) {
     events,
     refused,
     reactions,
+    earned,
     react: (emoji: TableReaction) => send(TABLE_SEND.react, { emoji }),
     play: (cardId: string, suit?: Suit) =>
       send(TABLE_SEND.play, suit ? { cardId, suit } : { cardId }),

@@ -39,3 +39,15 @@ export function Reaction({
     </span>
   );
 }
+
+/** "+13 points!" on end screens (nothing until the server has sent it). */
+export function EarnedPoints({ points, label }: { points: number | undefined; label?: string }) {
+  if (points === undefined) {
+    return <p className="field-hint">Everyone who played gets points on the leaderboard.</p>;
+  }
+  return (
+    <p className="earned-points">
+      <b>+{points}</b> point{points === 1 ? '' : 's'} {label ?? 'for you'} 🏆
+    </p>
+  );
+}

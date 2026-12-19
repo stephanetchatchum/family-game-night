@@ -22,6 +22,8 @@ import {
   act,
   botAction,
   checkGamePoints,
+  isBotId,
+  totalsByPlayer,
   createCheckGame,
   finishOrder,
   startNextRound,
@@ -376,6 +378,10 @@ export class CheckTableRoom extends Room<{ client: TableClient }> {
       finishOrder(this.game),
       this.game.settings.format === 'elimination',
     );
+    this.broadcast(TABLE_RECEIVE.pointsEarned, {
+      totals: totalsByPlayer(awards.filter((a) => !isBotId(a.userId))),
+      kind: 'game',
+    });
     try {
       await recordAwards(lobbyServices.db, 'check', awards, {
         matchId: `${this.roomId}-${this.info.matchNumber}`,

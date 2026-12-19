@@ -15,6 +15,7 @@ import type {
   SignupRequest,
   VoiceTokenResponse,
   LeaderboardResponse,
+  LeaderboardScope,
   AdminLogEntry,
   ChatReport,
   AdminUser,
@@ -143,7 +144,7 @@ export const api = {
   /** A pass to join the lobby's voice chat (only works while in the lobby). */
   voiceToken: () => request<VoiceTokenResponse>('POST', '/voice/token'),
 
-  leaderboard: (scope: 'month' | 'all', game: string | null = null) =>
+  leaderboard: (scope: LeaderboardScope, game: string | null = null) =>
     request<LeaderboardResponse>(
       'GET',
       `/leaderboard?scope=${scope}${game ? `&game=${encodeURIComponent(game)}` : ''}`,

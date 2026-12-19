@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { POINTS, checkGamePoints, cochonGamePoints, seasonLabel, seasonOf } from './scoring.js';
+import {
+  POINTS,
+  chasePoints,
+  checkGamePoints,
+  cochonGamePoints,
+  seasonLabel,
+  seasonOf,
+  totalsByPlayer,
+} from './scoring.js';
 
 const total = (awards: ReturnType<typeof checkGamePoints>, userId: number) =>
   awards.filter((a) => a.userId === userId).reduce((sum, a) => sum + a.points, 0);
@@ -62,6 +70,20 @@ describe('cochonGamePoints', () => {
     );
     expect(total(awards, 1)).toBe(total(awards, 2));
     expect(total(awards, 3)).toBe(POINTS.played + POINTS.braveCochon);
+  });
+});
+
+describe('chasePoints', () => {
+  it('+3 for reaching the tree, +1 per flap up to 3', () => {
+    const awards = chasePoints(1, true, { 2: 5, 3: 1, 4: 0 });
+    expect(totalsByPlayer(awards)).toEqual({
+      1: POINTS.chaseSafe,
+      2: POINTS.chaseFlapMax,
+      3: 1,
+    });
+  });
+  it('no tree bonus when time ran out', () => {
+    expect(chasePoints(1, false, {})).toEqual([]);
   });
 });
 

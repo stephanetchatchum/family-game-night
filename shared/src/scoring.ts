@@ -14,7 +14,9 @@ export type PointsReason =
   | 'champion' // won an elimination tournament
   | 'wolf_win' // Werewolf: won as a werewolf (later)
   | 'last_hider' // Hide and Seek: last one found (later)
-  | 'brave_cochon'; // Cochon Tapé: completed CO-CHON-TA-PÉ (a friendly title, not a mock)
+  | 'brave_cochon' // Cochon Tapé: completed CO-CHON-TA-PÉ (a friendly title, not a mock)
+  | 'chase_safe' // Cochon Tapé chase: the runner reached the big tree
+  | 'chase_flap'; // Cochon Tapé chase: a chaser landed a flap (up to 3)
 
 export interface PointsAward {
   userId: number;
@@ -30,6 +32,11 @@ export const POINTS = {
   championBonus: 8,
   /** Cochon Tapé: a little something for being a good sport. */
   braveCochon: 1,
+  /** Chase: the runner touches the big tree. */
+  chaseSafe: 3,
+  /** Chase: per flap landed, at most chaseFlapMax. */
+  chaseFlap: 1,
+  chaseFlapMax: 3,
 } as const;
 
 /**
@@ -86,6 +93,29 @@ export function cochonGamePoints(
     awards.push({ userId: cochonTapeId, points: POINTS.braveCochon, reason: 'brave_cochon' });
   }
   return awards;
+}
+
+/** Chase points: +3 for the runner reaching the tree, +1 per flap for chasers (max 3). */
+export function chasePoints(
+  runnerId: number,
+  reachedTree: boolean,
+  flapsBy: Record<number, number>,
+): PointsAward[] {
+  const awards: PointsAward[] = [];
+  if (reachedTree)
+    awards.push({ userId: runnerId, points: POINTS.chaseSafe, reason: 'chase_safe' });
+  for (const [id, n] of Object.entries(flapsBy)) {
+    const pts = Math.min(n, POINTS.chaseFlapMax) * POINTS.chaseFlap;
+    if (pts > 0) awards.push({ userId: Number(id), points: pts, reason: 'chase_flap' });
+  }
+  return awards;
+}
+
+/** Add up awards per player: { userId: total }. */
+export function totalsByPlayer(awards: PointsAward[]): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const a of awards) out[a.userId] = (out[a.userId] ?? 0) + a.points;
+  return out;
 }
 
 export interface TitleDefinition {
@@ -157,7 +187,12 @@ export function seasonLabel(season: string): string {
   });
 }
 
-/** GET /api/leaderboard?scope=month|all */
+/** A game night: points from the last this-many hours count as "tonight". */
+export const TONIGHT_HOURS = 12;
+
+export type LeaderboardScope = 'tonight' | 'month' | 'all';
+
+/** GET /api/leaderboard?scope=tonight|month|all */
 export interface LeaderboardRow {
   rank: number;
   userId: number;
@@ -170,7 +205,7 @@ export interface LeaderboardRow {
 }
 
 export interface LeaderboardResponse {
-  scope: 'month' | 'all';
+  scope: LeaderboardScope;
   /** A game id for that game's board, or null for all games together. */
   game: string | null;
   season: string;

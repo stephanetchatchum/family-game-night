@@ -26,7 +26,7 @@ import {
 import { Celebration } from '../components/Celebration';
 import { Character } from '../components/Character';
 import { CardBack, CardFace } from '../check/CardFace';
-import { Reaction, TableMessage } from '../check/TableBits';
+import { EarnedPoints, Reaction, TableMessage } from '../check/TableBits';
 import { useCochonTable } from './useCochonTable';
 import '../check/table.css';
 import '../check/messages.css';
@@ -307,6 +307,7 @@ export function CochonTable({ roomId, user, onLeave, voiceControls }: Props) {
           }
           canRematch={iAmHost}
           practice={info.practice}
+          earned={table.earned.game?.[user.id]}
           onRematch={table.rematch}
           onLeave={onLeave}
         />
@@ -483,6 +484,7 @@ function GameOver(props: {
   chaseStartsIn: number | null;
   canRematch: boolean;
   practice: boolean;
+  earned: number | undefined;
   onRematch: () => void;
   onLeave: () => void;
 }) {
@@ -513,10 +515,8 @@ function GameOver(props: {
           </span>
         )}
         <h2>{cochon === view.you ? 'You are' : `${nameOf(cochon)} is`} the Cochon Tapé!</h2>
-        <p>
-          🏅 Bravest Cochon: everyone gets points, and the cochon gets a bonus for being a good
-          sport.
-        </p>
+        <p>🏅 Bravest Cochon: the cochon gets a bonus for being a good sport.</p>
+        <EarnedPoints points={props.earned} />
         <ol className="hide-order">
           {view.standings?.map((s) => (
             <li key={s.playerId} className={s.playerId === cochon ? 'is-cochon' : ''}>

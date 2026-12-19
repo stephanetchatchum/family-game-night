@@ -35,6 +35,7 @@ export const COCHON_RECEIVE = {
   refused: 'refused', // { reason: string }
   ended: 'ended', // { by: string | null }
   reaction: 'reaction', // { userId, emoji }
+  pointsEarned: 'pointsEarned', // PointsEarned (game end, chase end)
 } as const;
 
 export interface CochonTableInfo {

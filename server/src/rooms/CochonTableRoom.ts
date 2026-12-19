@@ -31,7 +31,11 @@ import {
   adjustedHideTime,
   chaseSnapshot,
   cochonAct,
+  chasePoints,
   cochonGamePoints,
+  isBotId,
+  totalsByPlayer,
+  type ChaseEvent,
   cochonNextRound,
   cochonStandings,
   cochonTick,
@@ -113,6 +117,9 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
   private roundOverAt: number | null = null;
   private gameOverAt: number | null = null;
   private pointsRecorded = false;
+  private chasePointsRecorded = false;
+  /** Flaps landed per chaser in the current chase. */
+  private flapsBy: Record<number, number> = {};
   private emptySince: number | null = null;
   private closing = false;
   private lastReactionAt = new Map<number, number>();
@@ -194,19 +201,26 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
       const userId = this.seatOf(client);
       if (userId === null || !this.chase) return;
       const e = boost(this.chase, userId, Date.now());
-      if (e) this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+      if (e) {
+        this.noteChaseEvents([e]);
+        this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+      }
     });
     this.onMessage(COCHON_SEND.flap, emptyBody, (client) => {
       const userId = this.seatOf(client);
       if (userId === null || !this.chase) return;
       const e = flap(this.chase, userId, Date.now());
-      if (e) this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+      if (e) {
+        this.noteChaseEvents([e]);
+        this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+      }
     });
     this.onMessage(COCHON_SEND.skipChase, emptyBody, (client) => {
       if (!this.isHostOrAdmin(client) || !this.chase || this.chase.outcome) return;
       this.chase.outcome = 'timeout';
       this.chase.endedAt = Date.now();
       this.broadcast(COCHON_RECEIVE.chaseEvents, [{ type: 'timeout' }]);
+      void this.recordChasePoints();
       this.broadcast(COCHON_RECEIVE.chase, chaseSnapshot(this.chase, Date.now()));
     });
 
@@ -290,6 +304,8 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     this.roundOverAt = null;
     this.gameOverAt = null;
     this.pointsRecorded = false;
+    this.chasePointsRecorded = false;
+    this.flapsBy = {};
     if (this.practiceRunner !== null) this.setUpPractice(this.practiceRunner);
   }
 
@@ -434,11 +450,18 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
         buttons.boost ? boost(chase, seat.userId, now) : null,
         buttons.flap ? flap(chase, seat.userId, now) : null,
       ].filter((e) => e !== null);
-      if (pressed.length) this.broadcast(COCHON_RECEIVE.chaseEvents, pressed);
+      if (pressed.length) {
+        this.noteChaseEvents(pressed);
+        this.broadcast(COCHON_RECEIVE.chaseEvents, pressed);
+      }
     }
     const events = stepChase(chase, now - this.lastChaseStep, now, this.random);
     this.lastChaseStep = now;
-    if (events.length) this.broadcast(COCHON_RECEIVE.chaseEvents, events);
+    if (events.length) {
+      this.noteChaseEvents(events);
+      this.broadcast(COCHON_RECEIVE.chaseEvents, events);
+    }
+    if (chase.outcome) void this.recordChasePoints();
     // Low data mode: every other frame (the browser smooths the gaps).
     this.chaseFrame += 1;
     const snapshot = chaseSnapshot(chase, now);
@@ -492,12 +515,42 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     if (this.pointsRecorded || !lobbyServices.db) return;
     this.pointsRecorded = true;
     const awards = cochonGamePoints(cochonStandings(this.game), this.game.cochonTapeId);
+    this.broadcast(COCHON_RECEIVE.pointsEarned, {
+      totals: totalsByPlayer(awards.filter((a) => !isBotId(a.userId))),
+      kind: 'game',
+    });
     try {
       await recordAwards(lobbyServices.db, 'cochon', awards, {
         matchId: `${this.roomId}-${this.info.matchNumber}`,
       });
     } catch (error) {
       console.error('Could not save Cochon Tapé points:', error);
+    }
+  }
+
+  /** Count flaps per chaser as they happen (for chase points). */
+  private noteChaseEvents(events: ChaseEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'bonk') this.flapsBy[e.by] = (this.flapsBy[e.by] ?? 0) + 1;
+    }
+  }
+
+  /** The chase ended: +3 for reaching the tree, +1 per flap (max 3). Not in practice. */
+  private async recordChasePoints(): Promise<void> {
+    const chase = this.chase;
+    if (!chase?.outcome || this.chasePointsRecorded || this.practiceRunner !== null) return;
+    this.chasePointsRecorded = true;
+    const awards = chasePoints(chase.runnerId, chase.outcome === 'safe', this.flapsBy).filter(
+      (a) => !isBotId(a.userId),
+    );
+    this.broadcast(COCHON_RECEIVE.pointsEarned, { totals: totalsByPlayer(awards), kind: 'chase' });
+    if (!lobbyServices.db || !awards.length) return;
+    try {
+      await recordAwards(lobbyServices.db, 'cochon', awards, {
+        matchId: `${this.roomId}-${this.info.matchNumber}-chase`,
+      });
+    } catch (error) {
+      console.error('Could not save chase points:', error);
     }
   }
 

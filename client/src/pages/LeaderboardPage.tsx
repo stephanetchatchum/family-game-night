@@ -8,6 +8,7 @@ import {
   isSelectable,
   seasonLabel,
   type LeaderboardResponse,
+  type LeaderboardScope,
   type PublicUser,
 } from '@fgn/shared';
 import { ApiRequestError, api } from '../api';
@@ -22,7 +23,7 @@ const titleById = new Map(TITLES.map((t) => [t.id, t]));
 const BOARD_GAMES = GAMES.filter(isSelectable);
 
 export function LeaderboardPage({ user }: { user: PublicUser }) {
-  const [scope, setScope] = useState<'month' | 'all'>('month');
+  const [scope, setScope] = useState<LeaderboardScope>('month');
   /** null = all games together. */
   const [game, setGame] = useState<string | null>(null);
   const [board, setBoard] = useState<LeaderboardResponse | null>(null);
@@ -58,6 +59,14 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
       </header>
 
       <div className="mode-switch" role="tablist" aria-label="Which board">
+        <button
+          role="tab"
+          aria-selected={scope === 'tonight'}
+          className={scope === 'tonight' ? 'is-active' : ''}
+          onClick={() => setScope('tonight')}
+        >
+          🌙 Tonight
+        </button>
         <button
           role="tab"
           aria-selected={scope === 'month'}
@@ -102,11 +111,13 @@ export function LeaderboardPage({ user }: { user: PublicUser }) {
       {rows && rows.length === 0 && (
         <div className="board-empty">
           <p>
-            {game
-              ? `No ${GAMES.find((g) => g.id === game)?.name ?? 'games'} points yet.`
-              : scope === 'month'
-                ? 'No games yet this month. Play a round of Check Game to get on the board!'
-                : 'No games played yet.'}
+            {scope === 'tonight'
+              ? 'No points yet tonight. Play a game!'
+              : game
+                ? `No ${GAMES.find((g) => g.id === game)?.name ?? 'games'} points yet.`
+                : scope === 'month'
+                  ? 'No games yet this month. Play a round of Check Game to get on the board!'
+                  : 'No games played yet.'}
           </p>
           {import.meta.env.DEV && (
             <button

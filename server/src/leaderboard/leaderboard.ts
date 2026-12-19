@@ -3,6 +3,8 @@
  */
 import {
   TITLES,
+  TONIGHT_HOURS,
+  type LeaderboardScope,
   isBotId,
   sanitizeAppearance,
   seasonOf,
@@ -58,7 +60,7 @@ interface TotalRow {
 
 export async function getLeaderboard(
   db: Queryable,
-  scope: 'month' | 'all',
+  scope: LeaderboardScope,
   now = new Date(),
   game: string | null = null,
 ): Promise<LeaderboardResponse> {
@@ -70,6 +72,10 @@ export async function getLeaderboard(
   if (scope === 'month') {
     params.push(season);
     conditions.push(`p.season = $${params.length} AND p.cleared_at IS NULL`);
+  }
+  if (scope === 'tonight') {
+    params.push(new Date(now.getTime() - TONIGHT_HOURS * 3600_000).toISOString());
+    conditions.push(`p.created_at >= $${params.length}`);
   }
   if (game) {
     params.push(game);

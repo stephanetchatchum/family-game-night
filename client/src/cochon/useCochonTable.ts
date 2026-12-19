@@ -15,6 +15,7 @@ import {
   type CochonEvent,
   type CochonTableInfo,
   type CochonView,
+  type PointsEarned,
   type TableReaction,
 } from '@fgn/shared';
 import { getToken } from '../api';
@@ -37,6 +38,11 @@ export function useCochonTable(roomId: string) {
   const [events, setEvents] = useState<{ key: number; event: CochonEvent }[]>([]);
   const [chaseEvents, setChaseEvents] = useState<{ key: number; event: ChaseEvent }[]>([]);
   const [refused, setRefused] = useState<{ key: number; reason: string } | null>(null);
+  /** Points just earned, per player, for the game and (Cochon Tapé) the chase. */
+  const [earned, setEarned] = useState<{
+    game?: Record<number, number>;
+    chase?: Record<number, number>;
+  }>({});
   const [reactions, setReactions] = useState<
     { key: number; userId: number; emoji: TableReaction }[]
   >([]);
@@ -84,6 +90,7 @@ export function useCochonTable(roomId: string) {
       r.onMessage(COCHON_RECEIVE.info, (i: CochonTableInfo) => {
         if (matchNumber && i.matchNumber !== matchNumber) {
           setEvents([]);
+          setEarned({});
           setChaseEvents([]);
           chaseFrames.current = [];
           setChaseOn(false);
@@ -114,6 +121,9 @@ export function useCochonTable(roomId: string) {
         setRefused({ key: Date.now(), reason: m.reason }),
       );
       r.onMessage(COCHON_RECEIVE.ended, (m: { by: string | null }) => setEndedBy(m.by));
+      r.onMessage(COCHON_RECEIVE.pointsEarned, (m: PointsEarned) =>
+        setEarned((old) => ({ ...old, [m.kind]: m.totals })),
+      );
       r.onMessage(COCHON_RECEIVE.reaction, (m: { userId: number; emoji: TableReaction }) =>
         setReactions((old) => [...old.slice(-10), { ...m, key: Date.now() + Math.random() }]),
       );
@@ -155,6 +165,7 @@ export function useCochonTable(roomId: string) {
     chaseEvents,
     refused,
     reactions,
+    earned,
     chaseFrames,
     chaseInput,
     setChaseInput: (x: number, y: number) => {

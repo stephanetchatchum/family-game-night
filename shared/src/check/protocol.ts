@@ -32,6 +32,7 @@ export const TABLE_RECEIVE = {
   refused: 'refused', // { reason: string } (an action wasn't allowed)
   ended: 'ended', // { by: string | null } (host ended the game)
   reaction: 'reaction', // { userId: number, emoji: TableReaction }
+  pointsEarned: 'pointsEarned', // PointsEarned (when a game ends)
 } as const;
 
 /** Quick reactions at the table (no free text in games: voice is for talking). */
@@ -63,6 +64,12 @@ export interface TableInfo {
   dropPolicy: DropPolicy;
   /** Matches finished at this table (rematches count up). */
   matchNumber: number;
+}
+
+/** Leaderboard points each player just earned (test bots get none). */
+export interface PointsEarned {
+  totals: Record<number, number>;
+  kind: 'game' | 'chase';
 }
 
 /** Close codes, so the browser can explain why it left the table. */

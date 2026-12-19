@@ -23,6 +23,7 @@ import { CochonSetup } from '../cochon/CochonSetup';
 import { ChatPanel } from '../lobby/ChatPanel';
 import { BotPanel } from '../lobby/BotPanel';
 import { GameLibrary } from '../lobby/GameLibrary';
+import { TonightBoard } from '../lobby/TonightBoard';
 import './lobby.css';
 
 // The card table loads only when a game starts.
@@ -308,6 +309,7 @@ export function LobbyPage({ user, onSignOut }: Props) {
                 canPick={iCanManage}
                 onPick={lobby.selectGame}
               />
+              <TonightBoard myId={user.id} refreshKey={myTableId ?? 'none'} />
               <div className="emote-row">
                 <button className="btn btn-ghost btn-small" onClick={() => lobby.emote('wave')}>
                   👋 Wave
