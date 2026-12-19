@@ -182,5 +182,8 @@ export function useCochonTable(roomId: string) {
     rematch: () => send(COCHON_SEND.rematch),
     endGame: () => send(COCHON_SEND.endGame),
     skipChase: () => send(COCHON_SEND.skipChase),
+    /** Ask for fewer chase updates (weak connection), or the normal amount again. */
+    setFewerUpdates: (on: boolean) =>
+      send(COCHON_SEND.hello, { lowData: on || getSettings().lowData }),
   };
 }

@@ -6,7 +6,7 @@ About an hour, all free, no credit card. You'll end up with:
 | ----------- | ---------------------------- | ------------------------------------------------- |
 | Code        | GitHub (private repo)        | github.com/you/family-game-night                  |
 | Database    | Neon (Postgres)              | —                                                 |
-| Game server | Render                       | `https://fgn-game-server.onrender.com`            |
+| Game server | Render (Frankfurt)           | `https://fgn-game-server-eu.onrender.com`         |
 | Website     | Cloudflare Pages             | `https://family-game-night.YOUR-NAME.workers.dev` |
 | Voice       | LiveKit Cloud (already done) | —                                                 |
 
@@ -98,6 +98,26 @@ Render restarts the server.
    Precious and Andin do the same on their phones; share the admin setup code with them
    privately.
 3. Do the testing checklist below together before sharing the link in the family group.
+
+## Moving the game server to Frankfurt (faster for Cameroon)
+
+Render put the first server in **Oregon (USA)**, its default. From Cameroon every move then
+crosses the Atlantic and America, and the database (Neon, Frankfurt) is far from it too.
+`render.yaml` now asks for **Frankfurt**, under a new name (`fgn-game-server-eu`), because
+Render can't move an existing server. Accounts and points live in the database, so nothing
+is lost.
+
+1. Push the code (`git push origin main`).
+2. **Render → Blueprints** → open the family-game-night Blueprint → **Sync** (or **New →
+   Blueprint** → the repository, if it doesn't show the new service). It offers to create
+   `fgn-game-server-eu`. Fill in the same secrets as in step 3 above (copy them from the
+   old service's **Environment** tab), with `CLIENT_ORIGINS` set to the website address.
+3. When it says **Live**, open `https://fgn-game-server-eu.onrender.com/api/health`
+   (Render shows the exact address) and check it says `{"ok":true,…}`.
+4. **Cloudflare → your Worker → Settings → Build** → in the build command, change
+   `VITE_SERVER_URL=` to the new address → save → **Deployments → Retry/Redeploy**.
+5. Open the website and play a practice chase. Then delete the old `fgn-game-server` in
+   Render (**Settings → Delete Web Service**), so it stops using free hours.
 
 ## Updating the site later
 

@@ -20,7 +20,7 @@ import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
 import { EarnedPoints } from '../check/TableBits';
-import { ChaseSmoother, sampleChase } from './chaseSample';
+import { ChaseSmoother, renderDelay, sampleChase } from './chaseSample';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
 
@@ -265,6 +265,40 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
   })();
 
   const outcome = table.chaseOutcome;
+
+  // Weak connection: say so, and ask the server for fewer updates so they don't pile up.
+  const [weak, setWeak] = useState(false);
+  const fewerRef = useRef(table.setFewerUpdates);
+  useEffect(() => {
+    fewerRef.current = table.setFewerUpdates;
+  });
+  useEffect(() => {
+    let bad = 0;
+    let good = 0;
+    let asked = false;
+    const timer = setInterval(() => {
+      const frames = table.chaseFrames.current;
+      if (frames.length < 5) return;
+      const delay = renderDelay(frames);
+      if (delay > 300) {
+        bad += 1;
+        good = 0;
+      } else {
+        good += 1;
+        bad = 0;
+      }
+      if (bad >= 3) setWeak(true);
+      if (good >= 10) setWeak(false);
+      if (bad >= 3 && !asked) {
+        asked = true;
+        fewerRef.current(true);
+      } else if (good >= 20 && asked) {
+        asked = false;
+        fewerRef.current(false);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [table.chaseFrames]);
   const danger = iAmRunner && hud.chasersMove && hud.nearest < 8;
   const canFlapNow = !iAmRunner && hud.chasersMove && hud.toRunner < 4.2;
 
@@ -278,6 +312,14 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
           ⏱ {hud.secondsLeft}s
         </span>
         <span className="chase-flaps">🍃 {hud.bonks}</span>
+        {weak && (
+          <span
+            className="chase-weak"
+            title="Your internet is slow right now: others may jump a little"
+          >
+            📶 Weak connection
+          </span>
+        )}
         <span className="table-voice">{voiceControls}</span>
         {iAmHost && !outcome && (
           <button className="btn btn-ghost btn-small" onClick={table.skipChase}>

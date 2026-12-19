@@ -3,9 +3,14 @@
 # you for the values marked `sync: false` (the secrets). See docs/deploy.md.
 services:
   - type: web
-    name: fgn-game-server
+    # "-eu": the Frankfurt server. (The first one was created in Oregon, and Render
+    # can't move a server, so this is a new one; see docs/deploy.md.)
+    name: fgn-game-server-eu
     runtime: node
     plan: free
+    # Frankfurt: next to the database (Neon eu-central-1) and the closest region to
+    # Cameroon. (Render's default, Oregon, adds a trip across the Atlantic to every move.)
+    region: frankfurt
     # Install everything (dev tools are needed to compile TypeScript), then build.
     buildCommand: npm ci --include=dev && npm run build -w shared && npm run build -w server
     startCommand: npm run start -w server

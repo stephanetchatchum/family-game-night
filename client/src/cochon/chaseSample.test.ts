@@ -59,7 +59,7 @@ function simulate(jitter: number) {
 }
 
 describe('chase smoothing on a slow connection', () => {
-  it.each([0, 80])('moves smoothly forward, never dragged back (jitter %i ms)', (jitter) => {
+  it.each([0, 80, 300])('moves smoothly forward, never dragged back (jitter %i ms)', (jitter) => {
     const { drawnY, serverY } = simulate(jitter);
     // Running north = y keeps going down. Never back by more than a hair.
     for (let i = 1; i < drawnY.length; i++) {

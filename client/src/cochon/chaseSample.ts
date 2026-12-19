@@ -15,14 +15,14 @@ import type { ChaseFrame } from './useCochonTable';
 /**
  * How far behind the server's latest news to draw the others: enough to cover the
  * unevenness of this connection (measured), so there's always a next position to glide
- * to. A steady connection gets about 0.1 s; a bumpy one up to 0.35 s.
+ * to. A steady connection gets about 0.1 s; a bumpy one up to 0.7 s.
  */
-function renderDelay(frames: ChaseFrame[]): number {
+export function renderDelay(frames: ChaseFrame[]): number {
   const offset = serverOffset(frames);
   let worst = 0;
   // How much later than the quickest one each snapshot arrived.
   for (const f of frames) worst = Math.max(worst, offset - (f.snap.t - f.at));
-  return Math.min(350, Math.max(100, worst + 70));
+  return Math.min(700, Math.max(100, worst + 70));
 }
 /** Never guess further ahead than this when news is late. */
 const MAX_EXTRAPOLATE_MS = 150;

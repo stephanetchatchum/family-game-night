@@ -377,3 +377,13 @@
   transition: transform 0.2s ease-out;
   pointer-events: none;
 }
+
+.chase-weak {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--ember);
+  border: 2px solid var(--ink);
+}
