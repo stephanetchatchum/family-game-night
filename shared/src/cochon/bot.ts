@@ -2,7 +2,7 @@
  * What a Cochon Tapé bot wants to do right now (the server adds a human-like delay).
  * Fair: it only looks at its own hand and public table info.
  */
-import { CHASE_MAP, type ChaseState, type Vec } from './chase.js';
+import { CHASE, CHASE_MAP, type ChaseState, type Vec } from './chase.js';
 import { familyIn, passableCards, type CochonAction, type CochonState } from './engine.js';
 
 export type CochonBotIntent =
@@ -38,33 +38,54 @@ export function cochonBotAction(
 }
 
 /**
- * Chase steering: the runner heads for the safe hut, chasers head for the runner
- * (a bit lazily, so a human runner has a chance). A little sideways nudge gets them
- * round trees.
+ * Chase steering: the runner heads for the big tree, chasers head for the runner
+ * (a bit lazily, so a human runner has a chance). A sideways step gets them round
+ * huts and stalls.
  */
 export function chaseBotDirection(state: ChaseState, playerId: number, random: () => number): Vec {
   const me = state.pos[playerId];
   if (!me) return { x: 0, y: 0 };
   const isRunner = playerId === state.runnerId;
-  const target = isRunner
-    ? CHASE_MAP.huts[state.settings.targetHut]!
-    : (state.pos[state.runnerId] ?? me);
+  const target = isRunner ? CHASE_MAP.goal : (state.pos[state.runnerId] ?? me);
   let x = target.x - me.x;
   let y = target.y - me.y;
   const len = Math.hypot(x, y);
   if (len < 0.5) return { x: 0, y: 0 };
   x /= len;
   y /= len;
-  // Tree ahead? Step sideways.
-  for (const t of CHASE_MAP.trees) {
-    const ahead = { x: me.x + x * (t.r + 2), y: me.y + y * (t.r + 2) };
-    if (Math.hypot(ahead.x - t.x, ahead.y - t.y) < t.r + 1.5) {
-      [x, y] = [x - y * 0.9, y + x * 0.9];
+  for (const o of CHASE_MAP.obstacles) {
+    const ahead = { x: me.x + x * (o.r + 2), y: me.y + y * (o.r + 2) };
+    if (Math.hypot(ahead.x - o.x, ahead.y - o.y) < o.r + 1.5) {
+      // Step to whichever side of it is nearer the target.
+      const side = (o.y - me.y) * x - (o.x - me.x) * y > 0 ? -1 : 1;
+      [x, y] = [x - side * y * 0.9, y + side * x * 0.9];
       break;
     }
   }
   const jitter = (random() - 0.5) * 0.3;
-  const speed = isRunner ? 1 : 0.75;
+  const speed = isRunner ? 1 : 0.8;
   const l2 = Math.hypot(x + jitter, y - jitter) || 1;
   return { x: ((x + jitter) / l2) * speed, y: ((y - jitter) / l2) * speed };
+}
+
+/** Buttons a chase bot presses this step: boost when it matters, flap when close. */
+export function chaseBotButtons(
+  state: ChaseState,
+  playerId: number,
+  random: () => number,
+): { boost: boolean; flap: boolean } {
+  const me = state.pos[playerId];
+  const runner = state.pos[state.runnerId];
+  if (!me || !runner) return { boost: false, flap: false };
+  if (playerId === state.runnerId) {
+    const nearest = Math.min(
+      ...state.chaserIds.map((id) => Math.hypot(state.pos[id]!.x - me.x, state.pos[id]!.y - me.y)),
+    );
+    return { boost: nearest < 7 && random() < 0.3, flap: false };
+  }
+  const d = Math.hypot(runner.x - me.x, runner.y - me.y);
+  return {
+    boost: d > 6 && d < 16 && random() < 0.05,
+    flap: !state.settings.autoFlap && d < CHASE.flapRange && random() < 0.08,
+  };
 }

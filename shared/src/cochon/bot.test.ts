@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { botNickname, isBotId } from '../bots.js';
 import { card, seededRandom } from '../check/cards.js';
-import { chaseBotDirection, cochonBotIntent } from './bot.js';
-import { CHASE_MAP, createChase, setInput, stepChase } from './chase.js';
+import { chaseBotButtons, chaseBotDirection, cochonBotIntent } from './bot.js';
+import { CHASE_MAP, boost, createChase, flap, setInput, stepChase } from './chase.js';
 import {
   DEFAULT_COCHON_SETTINGS,
   cochonAct,
@@ -63,18 +63,31 @@ describe('bots', () => {
     expect(s.players.some((p) => p.syllables === 4)).toBe(true);
   });
 
-  it('chase: runner heads for the hut, chasers head for the runner', () => {
-    const c = createChase(-1, [-2], { headStartMs: 0, timeLimitMs: 60_000, targetHut: 4 }, 0);
+  it('chase bots: the runner reaches the big tree, chasers flap along the way', () => {
+    const c = createChase(
+      -1,
+      [-2, -3],
+      { headStartMs: 2000, timeLimitMs: 60_000, autoFlap: false },
+      0,
+    );
     const random = seededRandom(1);
     let t = 0;
-    for (let i = 0; i < 400 && !c.outcome; i++) {
+    const events = [];
+    for (let i = 0; i < 1200 && !c.outcome; i++) {
       t += 50;
-      setInput(c, -1, chaseBotDirection(c, -1, random));
-      setInput(c, -2, chaseBotDirection(c, -2, random));
-      stepChase(c, 50, t, random);
+      for (const id of [-1, -2, -3]) {
+        setInput(c, id, chaseBotDirection(c, id, random));
+        const b = chaseBotButtons(c, id, random);
+        if (b.boost) boost(c, id, t);
+        if (b.flap) {
+          const e = flap(c, id, t);
+          if (e) events.push(e);
+        }
+      }
+      events.push(...stepChase(c, 50, t, random));
     }
     expect(c.outcome).toBe('safe');
-    const hut = CHASE_MAP.huts[4]!;
-    expect(Math.hypot(c.pos[-1]!.x - hut.x, c.pos[-1]!.y - hut.y)).toBeLessThan(6);
+    const g = CHASE_MAP.goal;
+    expect(Math.hypot(c.pos[-1]!.x - g.x, c.pos[-1]!.y - g.y)).toBeLessThan(6);
   });
 });

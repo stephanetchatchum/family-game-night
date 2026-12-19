@@ -158,6 +158,8 @@ export function useCochonTable(roomId: string) {
     pass: (cardId: string) => send(COCHON_SEND.pass, { cardId }),
     hide: () => send(COCHON_SEND.hide),
     move: (x: number, y: number) => send(COCHON_SEND.move, { x, y }),
+    boost: () => send(COCHON_SEND.boost),
+    flap: () => send(COCHON_SEND.flap),
     react: (emoji: TableReaction) => send(COCHON_SEND.react, { emoji }),
     rematch: () => send(COCHON_SEND.rematch),
     endGame: () => send(COCHON_SEND.endGame),

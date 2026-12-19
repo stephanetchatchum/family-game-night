@@ -61,8 +61,8 @@ export interface CochonSettings {
   chaseHeadStart: number;
   /** After this many seconds the runner is safe anyway. */
   chaseSeconds: number;
-  /** Which hut is safe (index into the chase map's huts), or -1 = a random one. */
-  targetHut: number;
+  /** Chasers flap automatically when close (off: they press the FLAP button). */
+  autoFlap: boolean;
   /** Show the funny cochon stamps. */
   stamps: boolean;
 }
@@ -74,7 +74,7 @@ export const DEFAULT_COCHON_SETTINGS: CochonSettings = {
   chase: true,
   chaseHeadStart: 3,
   chaseSeconds: 30,
-  targetHut: -1,
+  autoFlap: false,
   stamps: true,
 };
 
@@ -93,7 +93,7 @@ export function sanitizeCochonSettings(raw: Partial<Record<keyof CochonSettings,
     chase: bool(raw.chase, d.chase),
     chaseHeadStart: clampInt(raw.chaseHeadStart, 0, 10, d.chaseHeadStart),
     chaseSeconds: clampInt(raw.chaseSeconds, 10, 90, d.chaseSeconds),
-    targetHut: clampInt(raw.targetHut, -1, 4, d.targetHut),
+    autoFlap: bool(raw.autoFlap, d.autoFlap),
     stamps: bool(raw.stamps, d.stamps),
   } satisfies CochonSettings;
 }

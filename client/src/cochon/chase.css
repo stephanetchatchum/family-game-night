@@ -1,33 +1,264 @@
-/* The 2D chase (placeholder village). */
+/* The chase: the village fills the screen; controls float on top. */
 .chase-screen {
   position: fixed;
   inset: 0;
   z-index: 300;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
   background: var(--night);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none;
 }
-.chase-timer {
+.chase-bar {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chase-timer,
+.chase-flaps {
+  padding: 4px 12px;
+  border-radius: 999px;
   font-weight: 900;
-  color: var(--sun);
+  font-size: 1.05rem;
+  color: var(--ink);
+  background: var(--sun);
+  border: 2px solid var(--ink);
+}
+.chase-flaps {
+  background: #9be37a;
 }
 .chase-goal {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
   margin: 0;
-  font-size: 0.9rem;
+  max-width: 92vw;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 800;
   text-align: center;
+  color: var(--cream);
+  background: rgba(27, 20, 36, 0.7);
 }
-.chase-field {
+.chase-world {
   position: relative;
-  width: min(100%, calc((100dvh - 230px) * 100 / 60));
-  margin: 0 auto;
-  border-radius: 14px;
-  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+}
+.chase-3d,
+.chase-3d canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+.chase-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-weight: 800;
+}
+
+/* Danger: a chaser is right behind the runner. */
+.chase-screen.is-danger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px 10px rgba(217, 56, 30, 0.75);
+  animation: danger-pulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes danger-pulse {
+  from {
+    opacity: 0.5;
+  }
+}
+
+/* Pop-ups: FLAP!, BOOST!, missed… */
+.chase-pop {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  padding: 8px 18px;
+  border-radius: 18px;
   border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  font-size: 1.3rem;
+  font-weight: 900;
+  white-space: nowrap;
+  color: var(--ink);
+  pointer-events: none;
+  animation: chase-pop 1.1s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+.chase-pop.tone-hit {
+  background: #9be37a;
+}
+.chase-pop.tone-boost {
+  background: var(--sun);
+}
+.chase-pop.tone-miss {
+  background: var(--cream);
+}
+@keyframes chase-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  20% {
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -75%) scale(1);
+  }
+}
+
+/* Controls */
+.joystick {
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 7;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(27, 20, 36, 0.35);
+  border: 3px solid rgba(253, 241, 220, 0.5);
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.joystick-knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--sun);
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+.chase-actions {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 7;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.chase-action {
+  --fill: 360deg;
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: 1.8rem;
+  line-height: 1;
+  color: var(--ink);
+  background: conic-gradient(var(--sun) var(--fill), rgba(253, 241, 220, 0.35) var(--fill));
+  box-shadow: 0 5px 0 var(--ink);
+  touch-action: none;
+  cursor: pointer;
+}
+.chase-action small {
+  font-size: 0.7rem;
+  font-weight: 900;
+  margin-top: 2px;
+}
+.chase-action:first-child:not(:last-child) {
+  width: 96px;
+  height: 96px;
+}
+.chase-action:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.chase-action.is-hot {
+  animation: action-hot 0.35s ease-in-out infinite alternate;
+}
+@keyframes action-hot {
+  to {
+    transform: scale(1.12);
+  }
+}
+
+.rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .rotate-hint {
+    display: block;
+    position: absolute;
+    bottom: 150px;
+    left: 50%;
+    z-index: 5;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    background: rgba(27, 20, 36, 0.7);
+  }
+  .chase-action {
+    width: 72px;
+    height: 72px;
+  }
+  .chase-action:first-child:not(:last-child) {
+    width: 80px;
+    height: 80px;
+  }
+  .joystick {
+    width: 104px;
+    height: 104px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .joystick,
+  .chase-actions {
+    opacity: 0.8;
+  }
+}
+
+.chase-end h2 {
+  font-size: 1.5rem;
+}
+.chase-score {
+  font-size: 1.2rem;
+}
+
+/* Low data mode: the flat map. */
+.chase-field {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 .chase-map {
   position: absolute;
@@ -36,21 +267,20 @@
   height: 100%;
 }
 .hut-glow {
-  fill: rgba(255, 220, 120, 0.35);
-  animation: hut-glow 1s ease-in-out infinite alternate;
+  fill: rgba(255, 220, 120, 0.4);
 }
-@keyframes hut-glow {
-  to {
-    fill: rgba(255, 220, 120, 0.7);
-  }
-}
-.chase-figure {
+.chase-figure,
+.flat-animal {
   position: absolute;
   transform: translate(-50%, -85%);
   display: flex;
   flex-direction: column;
   align-items: center;
   pointer-events: none;
+}
+.flat-animal {
+  transform: translate(-50%, -50%);
+  font-size: 1rem;
 }
 .chase-figure[data-facing='left'] .character {
   transform: scaleX(-1);
@@ -72,79 +302,9 @@
   color: var(--ink);
   background: #f6a6c1;
 }
-/* Bonked: a comic wobble, never anything more. */
-.chase-figure.is-slowed .character {
-  animation: stumble 0.35s ease-in-out infinite alternate;
-}
-@keyframes stumble {
-  from {
-    rotate: -14deg;
-  }
-  to {
-    rotate: 10deg;
-  }
-}
-.bonk-pop {
-  position: absolute;
-  bottom: 100%;
-  font-size: 0.8rem;
-  font-weight: 900;
-  white-space: nowrap;
-  color: var(--ink);
-  background: var(--sun);
-  padding: 1px 6px;
-  border-radius: 999px;
-  border: 2px solid var(--ink);
-  animation: bonk-pop 0.9s ease-out forwards;
-}
-@keyframes bonk-pop {
-  from {
-    transform: translateY(6px) scale(0.6);
-  }
-  30% {
-    transform: translateY(-4px) scale(1.15);
-  }
-  to {
-    transform: translateY(-14px);
-    opacity: 0;
-  }
-}
-.hut-arrow {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
 
-/* Phones: joystick in the bottom-left corner. Laptops use the keyboard but may click too. */
-.joystick {
-  position: fixed;
-  left: max(16px, env(safe-area-inset-left));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 330;
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  background: rgba(253, 241, 220, 0.12);
-  border: 3px solid rgba(253, 241, 220, 0.35);
-  touch-action: none;
-  display: grid;
-  place-items: center;
-}
-.joystick-knob {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--sun);
-  border: 3px solid var(--ink);
-  pointer-events: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .joystick {
-    opacity: 0.6;
-  }
-}
-
-.low-data .hut-glow,
-.low-data .chase-figure.is-slowed .character {
+.low-data .chase-pop,
+.low-data .chase-action.is-hot,
+.low-data .chase-screen.is-danger::after {
   animation: none;
 }

@@ -15,9 +15,11 @@ import { Room, ServerError, type AuthContext, type Client } from '@colyseus/core
 import { z } from 'zod';
 import {
   BOT_DELAY_MS,
-  CHASE_MAP,
   botDelay,
+  boost,
+  chaseBotButtons,
   chaseBotDirection,
+  flap,
   cochonBotAction,
   cochonBotIntent,
   COCHON_CHASE_DELAY_MS,
@@ -172,6 +174,18 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     });
     this.onMessage(COCHON_SEND.rematch, emptyBody, (client) => this.rematch(client));
     this.onMessage(COCHON_SEND.endGame, emptyBody, (client) => this.endGame(client));
+    this.onMessage(COCHON_SEND.boost, emptyBody, (client) => {
+      const userId = this.seatOf(client);
+      if (userId === null || !this.chase) return;
+      const e = boost(this.chase, userId, Date.now());
+      if (e) this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+    });
+    this.onMessage(COCHON_SEND.flap, emptyBody, (client) => {
+      const userId = this.seatOf(client);
+      if (userId === null || !this.chase) return;
+      const e = flap(this.chase, userId, Date.now());
+      if (e) this.broadcast(COCHON_RECEIVE.chaseEvents, [e]);
+    });
     this.onMessage(COCHON_SEND.skipChase, emptyBody, (client) => {
       if (!this.isHostOrAdmin(client) || !this.chase || this.chase.outcome) return;
       this.chase.outcome = 'timeout';
@@ -337,14 +351,13 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     const plan = this.info.chase;
     if (plan && !this.chase && now >= plan.startsAt) {
       const chasers = this.info.seats.map((s) => s.userId).filter((id) => id !== plan.runnerId);
-      const target = this.info.settings.targetHut;
       this.chase = createChase(
         plan.runnerId,
         chasers,
         {
           headStartMs: this.info.settings.chaseHeadStart * 1000,
           timeLimitMs: this.info.settings.chaseSeconds * 1000,
-          targetHut: target >= 0 ? target : Math.floor(this.random() * CHASE_MAP.huts.length),
+          autoFlap: this.info.settings.autoFlap,
         },
         now,
       );
@@ -357,8 +370,14 @@ export class CochonTableRoom extends Room<{ client: TableClient }> {
     if (!chase || chase.outcome) return;
     const now = Date.now();
     for (const seat of this.info.seats) {
-      if (seat.isBot)
-        setInput(chase, seat.userId, chaseBotDirection(chase, seat.userId, this.random));
+      if (!seat.isBot) continue;
+      setInput(chase, seat.userId, chaseBotDirection(chase, seat.userId, this.random));
+      const buttons = chaseBotButtons(chase, seat.userId, this.random);
+      const pressed = [
+        buttons.boost ? boost(chase, seat.userId, now) : null,
+        buttons.flap ? flap(chase, seat.userId, now) : null,
+      ].filter((e) => e !== null);
+      if (pressed.length) this.broadcast(COCHON_RECEIVE.chaseEvents, pressed);
     }
     const events = stepChase(chase, now - this.lastChaseStep, now, this.random);
     this.lastChaseStep = now;

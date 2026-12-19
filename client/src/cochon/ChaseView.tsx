@@ -1,17 +1,22 @@
 /**
- * The chase, drawn in 2D (placeholder village). It only DRAWS: positions, bonks and the
- * end all come from the server (shared/src/cochon/chase.ts), so the 3D village can
- * replace this file later without touching the game logic.
+ * The chase screen: header, timer, joystick, BOOST and FLAP buttons, the end screen.
+ * The village is drawn by Chase3D (or a flat map in low data mode / without WebGL).
+ * Positions, flaps and the end all come from the server (shared/src/cochon/chase.ts).
  *
- * Movement is smoothed: we draw between the last two server frames, so it stays fluid
- * on weak connections (and in low data mode, which gets half the frames).
+ * Controls: phone sideways, joystick on the left, buttons on the right.
+ * Laptops: WASD / arrows to run, SPACE to boost, F (or Enter) to flap.
+ * "Up" always means "toward the big tree".
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BONK_ITEMS, CHASE_MAP, type CochonTableInfo, type PublicUser } from '@fgn/shared';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CHASE_MAP, type CochonTableInfo, type PublicUser } from '@fgn/shared';
 import { Character } from '../components/Character';
 import { Celebration } from '../components/Celebration';
+import { useSettings } from '../settings';
+import { sampleChase } from './chaseSample';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
+
+const Chase3D = lazy(() => import('./Chase3D').then((m) => ({ default: m.Chase3D })));
 
 type Table = ReturnType<typeof useCochonTable>;
 
@@ -25,77 +30,87 @@ interface Props {
   voiceControls?: ReactNode;
 }
 
-const W = CHASE_MAP.width;
-const H = CHASE_MAP.height;
+function hasWebGL(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+interface Hud {
+  secondsLeft: number;
+  chasersMove: boolean;
+  bonks: number;
+  boostIn: number; // ms until my boost is ready
+  flapIn: number;
+  /** Distance from the runner to the nearest chaser (for the runner's warning). */
+  nearest: number;
+  /** Distance from me to the runner (for chasers: "close enough to flap"). */
+  toRunner: number;
+  toTree: number;
+}
 
 export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceControls }: Props) {
+  const settings = useSettings();
+  const use3D = useMemo(() => !settings.lowData && hasWebGL(), [settings.lowData]);
   const runnerId = info.chase?.runnerId ?? -1;
   const iAmRunner = runnerId === user.id;
-  const figureRefs = useRef(new Map<number, HTMLDivElement>());
-  const [hud, setHud] = useState({
+  const iPlay = info.seats.some((s) => s.userId === user.id);
+  const [hud, setHud] = useState<Hud>({
     secondsLeft: 0,
     chasersMove: false,
-    slowed: false,
-    targetHut: 0,
+    bonks: 0,
+    boostIn: 0,
+    flapIn: 0,
+    nearest: 99,
+    toRunner: 99,
+    toTree: 99,
   });
 
-  // Draw loop: place everyone between the last two server frames.
+  // A small loop that keeps the buttons and warnings up to date (5 times a second).
   useEffect(() => {
-    let frame = 0;
-    let lastHud = '';
-    const draw = () => {
-      const frames = table.chaseFrames.current;
-      const latest = frames.at(-1);
-      if (latest) {
-        const prev = frames.length > 1 ? frames[0]! : latest;
-        const span = Math.max(1, latest.at - prev.at);
-        const t = Math.min(1, (performance.now() - latest.at) / span);
-        const before = new Map(prev.snap.pos.map(([id, x, y]) => [id, { x, y }]));
-        for (const [id, x, y] of latest.snap.pos) {
-          const el = figureRefs.current.get(id);
-          if (!el) continue;
-          const from = before.get(id) ?? { x, y };
-          // Draw one step behind the server, sliding towards the newest position.
-          const px = from.x + (x - from.x) * t;
-          const py = from.y + (y - from.y) * t;
-          el.style.left = `${(px / W) * 100}%`;
-          el.style.top = `${(py / H) * 100}%`;
-          el.style.zIndex = String(Math.round(py * 10));
-          el.dataset.facing =
-            x < from.x - 0.05
-              ? 'left'
-              : x > from.x + 0.05
-                ? 'right'
-                : (el.dataset.facing ?? 'right');
-        }
-        const s = latest.snap;
-        const next = {
-          secondsLeft: Math.max(0, Math.ceil((s.endsAt - s.t) / 1000)),
-          chasersMove: s.chasersMove,
-          slowed: s.slowed,
-          targetHut: s.targetHut,
-        };
-        const key = JSON.stringify(next);
-        if (key !== lastHud) {
-          lastHud = key;
-          setHud(next);
-        }
-      }
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [table.chaseFrames]);
+    const timer = setInterval(() => {
+      const s = sampleChase(table.chaseFrames.current);
+      if (!s) return;
+      const latest = table.chaseFrames.current.at(-1)!;
+      const serverNow = s.snap.t + (performance.now() - latest.at);
+      const ready = s.snap.ready.find((r) => r[0] === user.id);
+      const runner = s.poses.get(runnerId);
+      const me = s.poses.get(user.id);
+      const dist = (a?: { x: number; y: number }, b?: { x: number; y: number }) =>
+        a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 99;
+      const nearest = Math.min(
+        99,
+        ...[...s.poses].filter(([id]) => id !== runnerId).map(([, p]) => dist(p, runner)),
+      );
+      setHud({
+        secondsLeft: Math.max(0, Math.ceil((s.snap.endsAt - serverNow) / 1000)),
+        chasersMove: s.snap.chasersMove,
+        bonks: s.snap.bonks,
+        boostIn: Math.max(0, (ready?.[1] ?? 0) - serverNow),
+        flapIn: Math.max(0, (ready?.[2] ?? 0) - serverNow),
+        nearest,
+        toRunner: dist(me, runner),
+        toTree: dist(runner, CHASE_MAP.goal),
+      });
+    }, 200);
+    return () => clearInterval(timer);
+  }, [table.chaseFrames, user.id, runnerId]);
 
-  // Controls: keyboard (WASD / arrows) and the on-screen joystick both set one direction.
+  // Controls: keyboard and joystick both set one direction ("up" = toward the tree).
   const sendMove = useRef(table.move);
+  const actions = useRef({ boost: table.boost, flap: table.flap });
   useEffect(() => {
     sendMove.current = table.move;
-  }, [table.move]);
-  const dir = useRef({ x: 0, y: 0 });
+    actions.current = { boost: table.boost, flap: table.flap };
+  });
   const lastSent = useRef({ x: 0, y: 0, at: 0 });
-  const push = (x: number, y: number) => {
-    dir.current = { x, y };
+  const pushRef = useRef((jx: number, jy: number) => {
+    // Screen → map: up the screen = along the road, right = across it.
+    const x = -jy;
+    const y = jx;
     const now = performance.now();
     const changed =
       Math.abs(x - lastSent.current.x) > 0.05 || Math.abs(y - lastSent.current.y) > 0.05;
@@ -104,10 +119,6 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
       lastSent.current = { x, y, at: now };
       sendMove.current(Math.round(x * 100) / 100, Math.round(y * 100) / 100);
     }
-  };
-  const pushRef = useRef(push);
-  useEffect(() => {
-    pushRef.current = push;
   });
 
   useEffect(() => {
@@ -129,6 +140,15 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
       KeyD: 'right',
     };
     const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) actions.current.boost();
+        return;
+      }
+      if (e.code === 'KeyF' || e.code === 'Enter') {
+        if (!e.repeat) actions.current.flap();
+        return;
+      }
       const k = map[e.code];
       if (!k) return;
       e.preventDefault();
@@ -149,32 +169,53 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
     };
   }, []);
 
-  // Bonk pop-ups above the runner.
-  const lastBonk = [...table.chaseEvents].reverse().find((e) => e.event.type === 'bonk');
-  const bonkKey = lastBonk?.key;
-  /** The bonk whose pop-up has finished. */
-  const [expiredBonk, setExpiredBonk] = useState<number | null>(null);
+  // Pop-ups for flaps, misses, boosts and stumbles; a buzz when you get flapped.
+  const lastEvent = table.chaseEvents.at(-1);
+  const [expired, setExpired] = useState<number | null>(null);
   useEffect(() => {
-    if (bonkKey === undefined) return;
-    navigator.vibrate?.(iAmRunner ? 60 : 20);
-    const t = setTimeout(() => setExpiredBonk(bonkKey), 900);
+    if (!lastEvent) return;
+    const e = lastEvent.event;
+    if (e.type === 'bonk' && iAmRunner) navigator.vibrate?.(80);
+    if (e.type === 'stumble' && e.playerId === user.id) navigator.vibrate?.(40);
+    const t = setTimeout(() => setExpired(lastEvent.key), 1100);
     return () => clearTimeout(t);
-  }, [bonkKey, iAmRunner]);
-  const bonkFresh = lastBonk !== undefined && lastBonk.key !== expiredBonk;
+  }, [lastEvent, iAmRunner, user.id]);
+  const popup = (() => {
+    if (!lastEvent || lastEvent.key === expired) return null;
+    const e = lastEvent.event;
+    switch (e.type) {
+      case 'bonk':
+        return {
+          text: `🍃 FLAP! ${nameOf(e.by)} got ${iAmRunner ? 'you' : nameOf(runnerId)}`,
+          tone: 'hit',
+        };
+      case 'whiff':
+        return e.by === user.id ? { text: '💨 Missed! Get closer', tone: 'miss' } : null;
+      case 'boost':
+        return e.playerId === user.id ? { text: '⚡ BOOST!', tone: 'boost' } : null;
+      case 'stumble':
+        return e.playerId === user.id
+          ? { text: e.animal === 'goat' ? '🐐 Oops, a goat!' : '🐔 Oops, a chicken!', tone: 'miss' }
+          : null;
+      default:
+        return null;
+    }
+  })();
 
   const outcome = table.chaseOutcome;
-  const hut = CHASE_MAP.huts[hud.targetHut]!;
+  const danger = iAmRunner && hud.chasersMove && hud.nearest < 8;
+  const canFlapNow = !iAmRunner && hud.chasersMove && hud.toRunner < 4.2;
 
   return (
-    <div className="chase-screen">
-      <header className="table-bar">
+    <div className={`chase-screen${danger ? ' is-danger' : ''}`}>
+      <header className="chase-bar">
         <button className="btn btn-ghost btn-small" onClick={onLeave}>
           ← Fire
         </button>
-        <b className="table-title">🏃 The chase</b>
         <span className="chase-timer" aria-label={`${hud.secondsLeft} seconds left`}>
           ⏱ {hud.secondsLeft}s
         </span>
+        <span className="chase-flaps">🍃 {hud.bonks}</span>
         <span className="table-voice">{voiceControls}</span>
         {iAmHost && !outcome && (
           <button className="btn btn-ghost btn-small" onClick={table.skipChase}>
@@ -184,111 +225,80 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
       </header>
 
       <p className="chase-goal">
-        {iAmRunner
-          ? '🐷 Run to the glowing hut! Bonks slow you down for a moment.'
-          : `Chase ${nameOf(runnerId)} and bonk them with something soft before they reach the glowing hut!`}
-        {!hud.chasersMove && !outcome && <b> Head start: chasers wait…</b>}
+        {!hud.chasersMove && !outcome
+          ? iAmRunner
+            ? '🐷 RUN to the big tree! Head start…'
+            : `Wait for it… ${nameOf(runnerId)} is getting a head start!`
+          : iAmRunner
+            ? danger
+              ? '😱 They’re right behind you! BOOST!'
+              : `🌳 Big tree: ${Math.max(0, Math.round(hud.toTree))} m`
+            : canFlapNow
+              ? '🍃 Close enough: FLAP!'
+              : `Catch ${nameOf(runnerId)} before the big tree!`}
       </p>
 
-      <div className="chase-field" style={{ aspectRatio: `${W} / ${H}` }}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="chase-map" aria-hidden="true">
-          <rect width={W} height={H} fill="#7a5a36" />
-          <path
-            d={`M0 ${H / 2} Q ${W / 2} ${H / 2 - 8} ${W} ${H / 2}`}
-            stroke="#a07c4f"
-            strokeWidth="7"
-            fill="none"
-          />
-          <path
-            d={`M${W / 2} 0 Q ${W / 2 + 6} ${H / 2} ${W / 2} ${H}`}
-            stroke="#a07c4f"
-            strokeWidth="5"
-            fill="none"
-          />
-          {CHASE_MAP.trees.map((t, i) => (
-            <g key={i}>
-              <circle cx={t.x} cy={t.y} r={t.r} fill="#2f5d34" />
-              <circle cx={t.x - t.r * 0.3} cy={t.y - t.r * 0.3} r={t.r * 0.55} fill="#3f7a45" />
-            </g>
-          ))}
-          {CHASE_MAP.huts.map((h, i) => {
-            const safe = i === hud.targetHut;
-            return (
-              <g key={i} className={safe ? 'hut is-safe' : 'hut'}>
-                {safe && <circle cx={h.x} cy={h.y} r={6.5} className="hut-glow" />}
-                <circle
-                  cx={h.x}
-                  cy={h.y + 1}
-                  r={4}
-                  fill="#c9a36b"
-                  stroke="#5b3d1e"
-                  strokeWidth="0.6"
-                />
-                <path
-                  d={`M${h.x - 5} ${h.y} L${h.x} ${h.y - 5} L${h.x + 5} ${h.y} Z`}
-                  fill="#8a5a2b"
-                  stroke="#5b3d1e"
-                  strokeWidth="0.6"
-                />
-                {safe && (
-                  <text
-                    x={h.x}
-                    y={h.y - 6.5}
-                    textAnchor="middle"
-                    fontSize="3"
-                    fill="#fff3b0"
-                    fontWeight="900"
-                  >
-                    SAFE
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-        {info.seats.map((seat) => {
-          const isRunner = seat.userId === runnerId;
-          return (
-            <div
-              key={seat.userId}
-              ref={(el) => {
-                if (el) figureRefs.current.set(seat.userId, el);
-                else figureRefs.current.delete(seat.userId);
-              }}
-              className={`chase-figure${isRunner ? ' is-runner' : ''}${isRunner && hud.slowed ? ' is-slowed' : ''}${seat.userId === user.id ? ' is-me' : ''}`}
-              style={{ left: '-20%', top: '50%' }}
-            >
-              <Character appearance={seat.appearance} height={34} animation="walk" />
-              <span className="chase-name">
-                {isRunner ? '🐷 ' : ''}
-                {seat.userId === user.id ? 'You' : seat.nickname}
-              </span>
-              {isRunner && bonkFresh && lastBonk?.event.type === 'bonk' && (
-                <span key={lastBonk.key} className="bonk-pop">
-                  {BONK_ITEMS[lastBonk.event.item]?.split(' ')[0]} BONK!
-                </span>
-              )}
-            </div>
-          );
-        })}
-        <span
-          className="hut-arrow"
-          style={{ left: `${(hut.x / W) * 100}%`, top: `${(hut.y / H) * 100}%` }}
-          aria-hidden="true"
-        />
+      <div className="chase-world">
+        {use3D ? (
+          <Suspense fallback={<p className="chase-loading">Building the village…</p>}>
+            <Chase3D
+              frames={table.chaseFrames}
+              seats={info.seats}
+              runnerId={runnerId}
+              myId={user.id}
+              events={table.chaseEvents}
+            />
+          </Suspense>
+        ) : (
+          <FlatMap table={table} info={info} runnerId={runnerId} myId={user.id} />
+        )}
+        {popup && (
+          <span key={lastEvent!.key} className={`chase-pop tone-${popup.tone}`}>
+            {popup.text}
+          </span>
+        )}
       </div>
 
-      {!outcome && <Joystick onMove={(x, y) => pushRef.current(x, y)} />}
+      <p className="rotate-hint">↻ Turn your phone sideways for the best view</p>
+
+      {!outcome && iPlay && (
+        <>
+          <Joystick onMove={(x, y) => pushRef.current(x, y)} />
+          <div className="chase-actions">
+            {!iAmRunner && !info.settings.autoFlap && (
+              <ActionButton
+                label="FLAP"
+                icon="🍃"
+                readyIn={hud.flapIn}
+                total={1200}
+                hot={canFlapNow}
+                onPress={table.flap}
+              />
+            )}
+            <ActionButton
+              label="BOOST"
+              icon="⚡"
+              readyIn={hud.boostIn}
+              total={iAmRunner ? 5000 : 8000}
+              hot={danger}
+              onPress={table.boost}
+            />
+          </div>
+        </>
+      )}
 
       {outcome && (
         <div className="table-overlay">
           <Celebration burstKey={1} />
-          <div className="overlay-card">
-            <h2>{outcome === 'safe' ? '🛖 Safe at the hut!' : '⏱ Time! Safe anyway!'}</h2>
-            <p>
-              {iAmRunner ? 'You made it, brave cochon!' : `${nameOf(runnerId)} made it!`} Everyone
-              cheers 🎉
+          <div className="overlay-card chase-end">
+            <h2>
+              {outcome === 'safe' ? '🌳 SAFE! Touched the big tree!' : '⏱ Time! Safe anyway!'}
+            </h2>
+            <p className="chase-score">
+              {iAmRunner ? 'You' : nameOf(runnerId)} survived <b>{hud.bonks}</b> flap
+              {hud.bonks === 1 ? '' : 's'}! 🐷💪
             </p>
+            <p>Everyone cheers for the bravest cochon 🎉</p>
             <div className="overlay-actions">
               {iAmHost && (
                 <button className="btn btn-primary" onClick={table.rematch}>
@@ -302,6 +312,146 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A round action button that shows its recharge as a filling ring. */
+function ActionButton(props: {
+  label: string;
+  icon: string;
+  readyIn: number;
+  total: number;
+  hot: boolean;
+  onPress: () => void;
+}) {
+  const charging = props.readyIn > 0;
+  const fill = charging ? 1 - props.readyIn / props.total : 1;
+  return (
+    <button
+      className={`chase-action${charging ? ' is-charging' : ''}${props.hot && !charging ? ' is-hot' : ''}`}
+      style={{ '--fill': `${Math.round(fill * 360)}deg` } as React.CSSProperties}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        props.onPress();
+      }}
+      aria-label={props.label}
+    >
+      <span aria-hidden="true">{props.icon}</span>
+      <small>{charging ? `${Math.ceil(props.readyIn / 1000)}s` : props.label}</small>
+    </button>
+  );
+}
+
+/** Low data mode: a flat top-down map (no 3D download). */
+function FlatMap({
+  table,
+  info,
+  runnerId,
+  myId,
+}: {
+  table: Table;
+  info: CochonTableInfo;
+  runnerId: number;
+  myId: number;
+}) {
+  const L = CHASE_MAP.length;
+  const W = CHASE_MAP.width;
+  const refs = useRef(new Map<number, HTMLDivElement>());
+  const animalRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    let frame = 0;
+    const draw = () => {
+      const s = sampleChase(table.chaseFrames.current);
+      if (s) {
+        for (const [id, p] of s.poses) {
+          const el = refs.current.get(id);
+          if (!el) continue;
+          el.style.left = `${(p.x / L) * 100}%`;
+          el.style.top = `${(p.y / W) * 100}%`;
+          el.dataset.facing = Math.cos(p.heading) < 0 ? 'left' : 'right';
+        }
+        s.animals.forEach((a, i) => {
+          const el = animalRefs.current[i];
+          if (!el) return;
+          el.style.left = `${(a.x / L) * 100}%`;
+          el.style.top = `${(a.y / W) * 100}%`;
+        });
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [table.chaseFrames, L, W]);
+
+  return (
+    <div className="chase-field" style={{ aspectRatio: `${L} / ${W}` }}>
+      <svg viewBox={`0 0 ${L} ${W}`} className="chase-map" aria-hidden="true">
+        <rect width={L} height={W} fill="#7a5a36" />
+        <rect y={W / 2 - 7} width={L} height={14} fill="#a07c4f" />
+        {CHASE_MAP.obstacles.map((o, i) => (
+          <circle
+            key={i}
+            cx={o.x}
+            cy={o.y}
+            r={o.r}
+            fill={
+              o.kind === 'hut'
+                ? '#8a5a2b'
+                : o.kind === 'stall'
+                  ? '#e94f37'
+                  : o.kind === 'well'
+                    ? '#8c8c94'
+                    : '#2f5d34'
+            }
+          />
+        ))}
+        <circle
+          cx={CHASE_MAP.goal.x}
+          cy={CHASE_MAP.goal.y}
+          r={CHASE_MAP.goal.r + 2}
+          className="hut-glow"
+        />
+        <circle cx={CHASE_MAP.goal.x} cy={CHASE_MAP.goal.y} r={CHASE_MAP.goal.r} fill="#2f6b3a" />
+        <text
+          x={CHASE_MAP.goal.x}
+          y={CHASE_MAP.goal.y - 6}
+          textAnchor="middle"
+          fontSize="3"
+          fill="#fff3b0"
+          fontWeight="900"
+        >
+          SAFE
+        </text>
+      </svg>
+      {CHASE_MAP.animals.map((a, i) => (
+        <span
+          key={i}
+          ref={(el) => {
+            animalRefs.current[i] = el;
+          }}
+          className="flat-animal"
+        >
+          {a.kind === 'goat' ? '🐐' : '🐔'}
+        </span>
+      ))}
+      {info.seats.map((seat) => (
+        <div
+          key={seat.userId}
+          ref={(el) => {
+            if (el) refs.current.set(seat.userId, el);
+            else refs.current.delete(seat.userId);
+          }}
+          className={`chase-figure${seat.userId === runnerId ? ' is-runner' : ''}${seat.userId === myId ? ' is-me' : ''}`}
+          style={{ left: '-20%', top: '50%' }}
+        >
+          <Character appearance={seat.appearance} height={26} animation="walk" />
+          <span className="chase-name">
+            {seat.userId === runnerId ? '🐷 ' : ''}
+            {seat.userId === myId ? 'You' : seat.nickname}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

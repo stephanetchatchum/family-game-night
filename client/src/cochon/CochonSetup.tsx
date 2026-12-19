@@ -3,12 +3,7 @@
  * The host's last choices are remembered on their phone.
  */
 import { useState } from 'react';
-import {
-  CHASE_MAP,
-  DEFAULT_COCHON_SETTINGS,
-  MIN_COCHON_PLAYERS,
-  type CochonSettings,
-} from '@fgn/shared';
+import { DEFAULT_COCHON_SETTINGS, MIN_COCHON_PLAYERS, type CochonSettings } from '@fgn/shared';
 
 interface Props {
   readyCount: number;
@@ -16,7 +11,6 @@ interface Props {
 }
 
 const SETTINGS_KEY = 'fgn.cochonSettings';
-const HUT_NAMES = ['Top right', 'Bottom right', 'Top middle', 'Bottom middle', 'Right middle'];
 
 function loadSaved(): CochonSettings {
   try {
@@ -95,19 +89,13 @@ export function CochonSetup({ readyCount, onDeal }: Props) {
           </label>
           {s.chase && (
             <>
-              <label>
-                Safe hut
-                <select
-                  value={s.targetHut}
-                  onChange={(e) => set({ targetHut: Number(e.target.value) })}
-                >
-                  <option value={-1}>A surprise (random)</option>
-                  {CHASE_MAP.huts.map((_, i) => (
-                    <option key={i} value={i}>
-                      {HUT_NAMES[i] ?? `Hut ${i + 1}`}
-                    </option>
-                  ))}
-                </select>
+              <label className="setup-check">
+                <input
+                  type="checkbox"
+                  checked={s.autoFlap}
+                  onChange={(e) => set({ autoFlap: e.target.checked })}
+                />
+                Auto-flap (chasers don&apos;t need to press FLAP)
               </label>
               <label>
                 Runner&apos;s head start

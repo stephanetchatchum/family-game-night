@@ -18,6 +18,8 @@ export const COCHON_SEND = {
   rematch: 'rematch', // host/admin, after the game
   endGame: 'endGame', // host/admin, any time
   skipChase: 'skipChase', // host/admin, during the chase
+  boost: 'boost', // chase: sprint for a moment (recharges)
+  flap: 'flap', // chase, chasers only: swing the banana leaf
   react: 'react', // { emoji: TableReaction }
   hello: 'hello', // "I'm listening": answered with info + your view
 } as const;
