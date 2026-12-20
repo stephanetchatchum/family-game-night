@@ -1,35 +1,40 @@
 /**
  * Chase steering (3D): turn the joystick into a running direction.
  *
- * "Run where you point": pushing the stick up-right makes your character run up-right
- * of the view you had when your thumb touched the stick, then keep going that way. The
- * direction is measured from that moment's view ("aim"), so it stays steady while the
- * camera swings round behind you. Lift your thumb and press again to aim afresh.
- * A sudden jump in direction (keys on a laptop) also takes a fresh aim.
+ * "Up is always forward": pushing the stick straight up runs the way your character
+ * faces. Push sideways to turn: the further round you push, the further you turn
+ * (right = a quarter turn right, down = turn around), then you run straight that way.
+ * Bring your thumb back towards up and the new direction is kept, so "up" carries on
+ * the way you now face, never back the old way. Nothing depends on the camera, so a
+ * camera still swinging round (or a slow connection) can't pull you sideways.
  */
 export interface SteerState {
   /** Which way the character is running (map radians). */
   heading: number;
-  /** The camera direction when the thumb touched the stick (null = not touching). */
+  /** The direction "up" means for this push (null = thumb lifted). */
   aim: number | null;
   lastRel: number | null;
 }
 
-/** Fastest turn, radians per second (about half a turn in 0.4 s). */
-const TURN_SPEED = 8;
+/** Fastest turn, radians per second (a quarter turn in about 0.25 s). */
+const TURN_SPEED = 6.5;
 /** Pushes this close to straight up count as straight up (a wobbly thumb). */
-const STRAIGHT = 0.18;
+const STRAIGHT = 0.25;
 const DEAD_ZONE = 0.2;
 
+const wrap = (a: number) => {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+};
+
 /**
- * One step. `stick` is the joystick (x right, y down, length ≤ 1); `cameraYaw` is where
- * the camera looks now. Returns the map direction to run (length = how far the stick
- * is pushed).
+ * One step. `stick` is the joystick (x right, y down, length ≤ 1). Returns the map
+ * direction to run (length = how far the stick is pushed).
  */
 export function steer(
   state: SteerState,
   stick: { x: number; y: number },
-  cameraYaw: number,
   dt: number,
 ): { x: number; y: number } {
   const mag = Math.min(1, Math.hypot(stick.x, stick.y));
@@ -38,15 +43,24 @@ export function steer(
     state.lastRel = null;
     return { x: 0, y: 0 };
   }
-  let rel = Math.atan2(stick.x, -stick.y); // 0 = up, + = right
-  if (state.lastRel !== null && Math.abs(rel - state.lastRel) > 0.6) state.aim = null;
-  state.lastRel = rel;
-  if (state.aim === null) state.aim = cameraYaw;
+  let rel = Math.atan2(stick.x, -stick.y); // 0 = up, + = right, ±π = down
   if (Math.abs(rel) < STRAIGHT) rel = 0;
-  let diff = state.aim + rel - state.heading;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (state.aim === null) state.aim = state.heading;
+  const last = state.lastRel;
+  state.lastRel = rel;
+  let diff = wrap(state.aim + rel - state.heading);
+  // Thumb easing back towards up (same side): keep the direction reached, don't turn back.
+  if (
+    last !== null &&
+    last !== 0 &&
+    rel * last >= 0 &&
+    Math.abs(rel) < Math.abs(last) - 0.01 &&
+    diff * Math.sign(last) <= 0.001
+  ) {
+    state.aim = state.heading - rel;
+    diff = 0;
+  }
   const maxTurn = TURN_SPEED * dt;
-  state.heading += Math.max(-maxTurn, Math.min(maxTurn, diff));
+  state.heading = wrap(state.heading + Math.max(-maxTurn, Math.min(maxTurn, diff)));
   return { x: Math.cos(state.heading) * mag, y: Math.sin(state.heading) * mag };
 }

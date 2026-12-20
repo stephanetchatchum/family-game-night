@@ -5,7 +5,7 @@
  *
  * Controls: phone sideways, joystick on the left, buttons on the right.
  * Laptops: WASD / arrows to run, SPACE to boost, F (or Enter) to flap.
- * "Up" always means "toward the big tree".
+ * Joystick (3D): up is always forward, push sideways to turn (steer.ts).
  */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -22,6 +22,7 @@ import { useSettings } from '../settings';
 import { EarnedPoints } from '../check/TableBits';
 import { ChaseSmoother, renderDelay, sampleChase } from './chaseSample';
 import { steer, type SteerState } from './steer';
+import { RotateScreen } from './RotateScreen';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
 
@@ -156,13 +157,13 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
         // Flat map, north up: the stick points where you go.
         dir = { x: jx, y: jy };
       } else {
-        // 3D: run where you point (see steer.ts).
+        // 3D: up is forward, sideways turns (see steer.ts).
         if (!steering) {
           const frames = table.chaseFrames.current;
           const mine = frames.at(-1)?.snap.pos.find((p) => p[0] === user.id);
           steering = { heading: mine ? mine[3] : -Math.PI / 2, aim: null, lastRel: null };
         }
-        dir = steer(steering, { x: jx, y: jy }, yawRef.current ?? steering.heading, dt);
+        dir = steer(steering, { x: jx, y: jy }, dt);
       }
       const x = Math.round(dir.x * 100) / 100;
       const y = Math.round(dir.y * 100) / 100;
@@ -374,7 +375,7 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
         )}
       </div>
 
-      <p className="rotate-hint">↻ Turn your phone sideways for the best view</p>
+      {!outcome && iPlay && <RotateScreen />}
 
       {!outcome && iPlay && (
         <>

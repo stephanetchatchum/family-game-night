@@ -206,24 +206,7 @@
   }
 }
 
-.rotate-hint {
-  display: none;
-}
 @media (orientation: portrait) and (max-width: 700px) {
-  .rotate-hint {
-    display: block;
-    position: absolute;
-    bottom: 150px;
-    left: 50%;
-    z-index: 5;
-    transform: translateX(-50%);
-    margin: 0;
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 0.8rem;
-    white-space: nowrap;
-    background: rgba(27, 20, 36, 0.7);
-  }
   .chase-action {
     width: 72px;
     height: 72px;
@@ -386,4 +369,60 @@
   color: var(--ink);
   background: var(--ember);
   border: 2px solid var(--ink);
+}
+
+/* Phone held upright during the chase: cover everything until it's turned. */
+.rotate-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 35%, #3a2350, #140d1c 75%);
+  color: #fff;
+}
+.rotate-screen h2 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+.rotate-screen p {
+  margin: 0;
+  max-width: 300px;
+  opacity: 0.85;
+}
+.rotate-phone {
+  font-size: 5rem;
+  animation: rotate-phone 2s ease-in-out infinite;
+}
+@keyframes rotate-phone {
+  0%,
+  25% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+.rotate-go {
+  font-size: 1.15rem;
+  padding: 14px 28px;
+}
+.rotate-tip {
+  font-size: 0.85rem;
+}
+.rotate-skip {
+  margin-top: 10px;
+  background: none;
+  border: none;
+  color: inherit;
+  opacity: 0.6;
+  text-decoration: underline;
+  font: inherit;
+  font-size: 0.85rem;
 }

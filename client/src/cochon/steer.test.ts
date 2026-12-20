@@ -11,7 +11,9 @@ import {
 import { steer, type SteerState } from './steer';
 
 const DT = 1 / 30;
-const start = (): SteerState => ({ heading: -Math.PI / 2, aim: null, lastRel: null });
+const NORTH = -Math.PI / 2;
+const start = (): SteerState => ({ heading: NORTH, aim: null, lastRel: null });
+const stickAt = (rel: number) => ({ x: Math.sin(rel), y: -Math.cos(rel) });
 
 /** The camera swings round behind the runner, like Chase3D does. */
 function follow(yaw: number, heading: number, dt: number) {
@@ -21,29 +23,39 @@ function follow(yaw: number, heading: number, dt: number) {
   return yaw + d * Math.min(1, dt * 2.6);
 }
 
-describe('chase steering: run where you point', () => {
+describe('chase steering: up is always forward', () => {
   it('holding the stick right turns a quarter turn, then runs straight (no spinning)', () => {
     const s = start();
-    let yaw = s.heading;
-    for (let i = 0; i < 90; i++) {
-      steer(s, { x: 1, y: 0 }, yaw, DT); // 3 seconds of "right"
-      yaw = follow(yaw, s.heading, DT);
-    }
-    expect(s.heading - -Math.PI / 2).toBeCloseTo(Math.PI / 2, 2);
+    for (let i = 0; i < 90; i++) steer(s, { x: 1, y: 0 }, DT);
+    expect(s.heading - NORTH).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  it('turning right, then sliding the thumb back to up, keeps going the new way', () => {
+    const s = start();
+    for (let i = 0; i < 30; i++) steer(s, stickAt(Math.PI / 2), DT);
+    for (let i = 0; i <= 20; i++) steer(s, stickAt((Math.PI / 2) * (1 - i / 20)), DT);
+    for (let i = 0; i < 30; i++) steer(s, stickAt(0), DT);
+    expect(s.heading).toBeCloseTo(0, 2); // east, not back north
+  });
+
+  it('pushing straight up always runs forward, whatever the camera does', () => {
+    const s = start();
+    for (let i = 0; i < 30; i++) steer(s, { x: 1, y: 0 }, DT); // turn east
+    steer(s, { x: 0, y: 0 }, DT); // thumb lifted
+    for (let i = 0; i < 30; i++) steer(s, { x: 0, y: -1 }, DT);
+    expect(s.heading).toBeCloseTo(0, 2);
   });
 
   it('a slightly wobbly thumb still runs straight', () => {
     const s = start();
-    for (let i = 0; i < 60; i++) steer(s, { x: 0.12, y: -0.95 }, -Math.PI / 2, DT);
-    expect(s.heading).toBeCloseTo(-Math.PI / 2, 5);
+    for (let i = 0; i < 60; i++) steer(s, { x: i % 2 ? 0.2 : -0.2, y: -0.95 }, DT);
+    expect(s.heading).toBeCloseTo(NORTH, 5);
   });
 
-  it('lifting the thumb, then pushing again, aims from the new view', () => {
+  it('pulling down turns right round, even if the thumb wobbles across the bottom', () => {
     const s = start();
-    for (let i = 0; i < 30; i++) steer(s, { x: 1, y: 0 }, -Math.PI / 2, DT);
-    steer(s, { x: 0, y: 0 }, 0, DT); // thumb lifted; camera now faces east (0)
-    for (let i = 0; i < 30; i++) steer(s, { x: 0, y: -1 }, 0, DT); // "up" = east now
-    expect(s.heading).toBeCloseTo(0, 2);
+    for (let i = 0; i < 60; i++) steer(s, { x: i % 2 ? 0.05 : -0.05, y: 1 }, DT);
+    expect(Math.abs(Math.cos(s.heading - NORTH) + 1)).toBeLessThan(0.01); // facing south
   });
 
   it('a player pointing the thumb along the arrow gets through the village to the tree', () => {
@@ -58,7 +70,7 @@ describe('chase steering: run where you point', () => {
       const next = nextWaypoint(me, CHASE_MAP.goal, CHASE.bodyRadius);
       // The arrow on screen, relative to the camera; the thumb points the same way.
       const arrow = Math.atan2(next.y - me.y, next.x - me.x) - yaw;
-      const dir = steer(s, { x: Math.sin(arrow), y: -Math.cos(arrow) }, yaw, DT);
+      const dir = steer(s, stickAt(arrow), DT);
       setInput(chase, 1, dir);
       stepChase(chase, DT * 1000, t, random);
       yaw = follow(yaw, s.heading, DT);
