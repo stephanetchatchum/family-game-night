@@ -21,6 +21,7 @@ import { Celebration } from '../components/Celebration';
 import { useSettings } from '../settings';
 import { EarnedPoints } from '../check/TableBits';
 import { ChaseSmoother, renderDelay, sampleChase } from './chaseSample';
+import { steer, type SteerState } from './steer';
 import type { useCochonTable } from './useCochonTable';
 import './chase.css';
 
@@ -143,36 +144,28 @@ export function ChaseView({ table, user, info, nameOf, iAmHost, onLeave, voiceCo
   }, [use3D]);
   useEffect(() => {
     let last = { x: 0, y: 0, at: 0 };
-    let heading: number | null = null;
+    let steering: SteerState | null = null;
     let lastTick = performance.now();
     const timer = setInterval(() => {
       const now = performance.now();
       const dt = Math.min(0.1, (now - lastTick) / 1000);
       lastTick = now;
       const { x: jx, y: jy } = stick.current;
-      const mag = Math.min(1, Math.hypot(jx, jy));
-      let x = 0;
-      let y = 0;
+      let dir: { x: number; y: number };
       if (!steerRef.current) {
         // Flat map, north up: the stick points where you go.
-        x = jx;
-        y = jy;
-      } else if (mag > 0.15) {
-        // 3D: steer like a racing game. Up = run where you face; left/right = curve
-        // that way (harder = tighter); pulling back = turn round.
-        if (heading === null) {
+        dir = { x: jx, y: jy };
+      } else {
+        // 3D: run where you point (see steer.ts).
+        if (!steering) {
           const frames = table.chaseFrames.current;
           const mine = frames.at(-1)?.snap.pos.find((p) => p[0] === user.id);
-          heading = mine ? mine[3] : -Math.PI / 2;
+          steering = { heading: mine ? mine[3] : -Math.PI / 2, aim: null, lastRel: null };
         }
-        const rel = Math.atan2(jx, -jy); // 0 = up, + = right
-        heading += Math.max(-1.3, Math.min(1.3, rel)) * 3.2 * dt;
-        const speed = Math.abs(rel) > 2.3 ? mag * 0.35 : mag; // slow down to turn round
-        x = Math.cos(heading) * speed;
-        y = Math.sin(heading) * speed;
+        dir = steer(steering, { x: jx, y: jy }, yawRef.current ?? steering.heading, dt);
       }
-      x = Math.round(x * 100) / 100;
-      y = Math.round(y * 100) / 100;
+      const x = Math.round(dir.x * 100) / 100;
+      const y = Math.round(dir.y * 100) / 100;
       setInputRef.current(x, y); // my character moves at once (no waiting for the server)
       const changed = Math.abs(x - last.x) > 0.03 || Math.abs(y - last.y) > 0.03;
       if (changed || (now - last.at > 1000 && (x || y))) {
